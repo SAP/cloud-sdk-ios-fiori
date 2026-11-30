@@ -19,6 +19,7 @@ public struct MHStack<T: TagViewList>: View {
     @Environment(\.tagLimit) var tagLimit
     @Environment(\.tagsLineLimit) var tagsLineLimit
     @Environment(\.moreTagBuilder) var moreTagBuilder
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     
     @State private var mainViewSize = CGSize(width: -1, height: -1)
     @State private var measuredSizes: [Int: CGSize] = [:]
@@ -54,6 +55,9 @@ public struct MHStack<T: TagViewList>: View {
                 self.makeBody(in: geometry.size.width)
             }
             .frame(height: self.mainViewSize.height < 0 ? nil : self.mainViewSize.height)
+            .setOnChange(of: self.dynamicTypeSize) {
+                self.measuredSizes.removeAll()
+            }
         }
     }
     
@@ -71,9 +75,6 @@ public struct MHStack<T: TagViewList>: View {
 
         let maxLines = self.tagsLineLimit ?? Int.max
         let hasLimit = self.tagsLineLimit != nil
-
-        // Use the actual measured MoreTag size
-        let currentMoreTagSize = self.moreTagSize.width > 0 ? self.moreTagSize : CGSize(width: 40, height: 20)
 
         for index in 0 ..< self.tagCount {
             let tagSize = self.measuredSizes[index] ?? CGSize(width: 60, height: 30)
@@ -118,20 +119,21 @@ public struct MHStack<T: TagViewList>: View {
 
             if isLastLine {
                 // Check if MoreTag is wider than container
-                if currentMoreTagSize.width >= containerWidth {
+                if self.moreTagSize.width >= containerWidth {
                     // If MoreTag is wider than container, only show MoreTag on this line
-                    layouts.append(ItemLayout(index: -1, x: currentMoreTagSize.width / 2, y: currentY + currentMoreTagSize.height / 2, size: currentMoreTagSize))
+                    layouts.append(ItemLayout(index: -1, x: self.moreTagSize.width / 2, y: currentY + self.moreTagSize.height / 2, size: self.moreTagSize))
                     break
                 }
 
                 // Calculate remaining available width on current line
-                // If we place the current tag, is there enough space for (spacing + MoreTag)?
                 let spaceAfterTag = containerWidth - (currentX + tagSize.width)
                 let needSpacing = currentX > 0 ? self.spacing : 0
 
-                // If (remaining space) < (MoreTag width + spacing), we can't fit this tag
-                if spaceAfterTag < (currentMoreTagSize.width + needSpacing) {
-                    // Don't display current tag, break.
+                // If (remaining space) < (MoreTag width + spacing), we can't fit this tag AND moreTag
+                let isLastTag = (index == self.tagCount - 1)
+                if !isLastTag, spaceAfterTag < (self.moreTagSize.width + self.spacing) {
+                    let moreX = currentX + needSpacing + self.moreTagSize.width / 2
+                    layouts.append(ItemLayout(index: -1, x: moreX, y: currentY + self.moreTagSize.height / 2, size: self.moreTagSize))
                     break
                 }
 
@@ -148,16 +150,16 @@ public struct MHStack<T: TagViewList>: View {
         }
 
         // --- Step 6: Handle final placement of MoreTag ---
-        self.handleMoreTagPlacement(layouts: &layouts, tagCount: self.tagCount, containerWidth: containerWidth, currentMoreTagSize: currentMoreTagSize, lastY: currentY)
+        self.handleMoreTagPlacement(layouts: &layouts, tagCount: self.tagCount, containerWidth: containerWidth, lastY: currentY)
 
         // Calculate final height
         let finalHeight = layouts.map { $0.y + $0.size.height / 2 }.max() ?? 0
         self.updateMainViewSize(width: containerWidth, height: finalHeight)
 
-        return self.renderContent(layouts: layouts, moreTagSize: currentMoreTagSize)
+        return self.renderContent(layouts: layouts)
     }
 
-    private func handleMoreTagPlacement(layouts: inout [ItemLayout], tagCount: Int, containerWidth: CGFloat, currentMoreTagSize: CGSize, lastY: CGFloat) {
+    private func handleMoreTagPlacement(layouts: inout [ItemLayout], tagCount: Int, containerWidth: CGFloat, lastY: CGFloat) {
         let visibleCount = layouts.filter { $0.index >= 0 }.count
         let hiddenCount = tagCount - visibleCount
 
@@ -170,19 +172,26 @@ public struct MHStack<T: TagViewList>: View {
 
                 if let lastLayout = layouts.last {
                     let lastTagRight = lastLayout.x + lastLayout.size.width / 2
-                    moreX = lastTagRight + self.spacing + currentMoreTagSize.width / 2
+                    moreX = lastTagRight + self.spacing + self.moreTagSize.width / 2
                     moreY = lastLayout.y
+                    
+                    if moreX + self.moreTagSize.width / 2 > containerWidth {
+                        layouts.removeLast()
+                        if let prevLayout = layouts.last {
+                            let prevRight = prevLayout.x + prevLayout.size.width / 2
+                            moreX = prevRight + self.spacing + self.moreTagSize.width / 2
+                            moreY = prevLayout.y
+                        } else {
+                            moreX = self.moreTagSize.width / 2
+                            moreY = lastLayout.y
+                        }
+                    }
                 } else {
-                    moreX = currentMoreTagSize.width / 2
-                    moreY = lastY + currentMoreTagSize.height / 2
+                    moreX = self.moreTagSize.width / 2
+                    moreY = lastY + self.moreTagSize.height / 2
                 }
 
-                // Boundary protection
-                if moreX + currentMoreTagSize.width / 2 > containerWidth {
-                    moreX = containerWidth - currentMoreTagSize.width / 2
-                }
-
-                layouts.append(ItemLayout(index: -1, x: moreX, y: moreY, size: currentMoreTagSize))
+                layouts.append(ItemLayout(index: -1, x: moreX, y: moreY, size: self.moreTagSize))
             }
         }
     }
@@ -200,9 +209,9 @@ public struct MHStack<T: TagViewList>: View {
         }
     }
     
-    private func renderContent(layouts: [ItemLayout], moreTagSize: CGSize) -> some View {
+    private func renderContent(layouts: [ItemLayout]) -> some View {
         ZStack(alignment: .topLeading) {
-            ForEach(layouts, id: \.index) { layout in
+            ForEach(layouts, id: \.id) { layout in
                 if layout.index >= 0 {
                     self.tags.view(at: layout.index)
                         .fioriSizeReader { size in
