@@ -250,7 +250,7 @@ public struct AIUserFeedbackBaseStyle: AIUserFeedbackStyle {
                     .background(Color.preferredColor(.secondaryGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: self.isCompactStyle(configuration) ? 26 : 0))
                     .padding(.top, self.isCompactStyle(configuration) ? 10 : 0)
-                    .padding([.leading, .trailing], self.isCompactStyle(configuration) ? 16 : 20)
+                    .padding([.leading, .trailing], self.horizontalPadding(configuration))
                     .ifApply(!self.shouldShowFeedbackDetail) {
                         $0.padding(.bottom, 20)
                     }
@@ -266,9 +266,11 @@ public struct AIUserFeedbackBaseStyle: AIUserFeedbackStyle {
             Color.clear
                 .onAppear {
                     self.scrollViewHeight = geometry.size.height
+                    self.containerWidth = geometry.size.width
                 }
                 .onChange(of: geometry.size.height) {
                     self.scrollViewHeight = geometry.size.height
+                    self.containerWidth = geometry.size.width
                 }
         })
         .toolbarBackground(.hidden, for: .navigationBar, .bottomBar)
@@ -293,6 +295,7 @@ public struct AIUserFeedbackBaseStyle: AIUserFeedbackStyle {
                             self.onSubmitAction(configuration)
                         }
                         .disabled(configuration.submitButtonState == .disabled)
+                        .frame(width: self.containerWidth - self.horizontalPadding(configuration) * 2)
                 }
                 #if !os(visionOS)
                 .sharedBackgroundVisibility(.hidden)
@@ -304,6 +307,12 @@ public struct AIUserFeedbackBaseStyle: AIUserFeedbackStyle {
             self.toolBarContent(configuration)
         }
     }
+    
+    func horizontalPadding(_ configuration: AIUserFeedbackConfiguration) -> CGFloat {
+        self.isCompactStyle(configuration) ? 16 : 20
+    }
+    
+    @State private var containerWidth: CGFloat = 0
     
     @ViewBuilder
     func illustratedMessage(_ configuration: AIUserFeedbackConfiguration) -> some View {
