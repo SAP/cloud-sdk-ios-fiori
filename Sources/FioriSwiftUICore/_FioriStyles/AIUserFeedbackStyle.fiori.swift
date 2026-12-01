@@ -268,7 +268,7 @@ public struct AIUserFeedbackBaseStyle: AIUserFeedbackStyle {
                     self.scrollViewHeight = geometry.size.height
                     self.containerWidth = geometry.size.width
                 }
-                .onChange(of: geometry.size.height) {
+                .onChange(of: geometry.size) {
                     self.scrollViewHeight = geometry.size.height
                     self.containerWidth = geometry.size.width
                 }
@@ -295,7 +295,7 @@ public struct AIUserFeedbackBaseStyle: AIUserFeedbackStyle {
                             self.onSubmitAction(configuration)
                         }
                         .disabled(configuration.submitButtonState == .disabled)
-                        .frame(width: self.containerWidth - self.horizontalPadding(configuration) * 2)
+                        .frame(width: max(0, self.containerWidth - self.horizontalPadding(configuration) * 2))
                 }
                 #if !os(visionOS)
                 .sharedBackgroundVisibility(.hidden)
