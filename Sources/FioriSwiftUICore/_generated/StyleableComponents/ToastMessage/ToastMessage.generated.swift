@@ -28,7 +28,7 @@ public struct ToastMessage {
     let borderColorIC: Color
     /// A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
     let shadow: FioriShadowStyle?
-    /// The message read by VoiceOver. Nil falls back to a string title. Custom title views require an explicit message.
+    /// A message communicating the toast message's content to be read by voiceover when the component appears.
     let accessibilityMessage: String?
     /// Called on the main thread when VoiceOver finishes the announcement. True indicates successful completion; false indicates interruption. Not called if no announcement is submitted.
     let onAnnouncementFinished: ((Bool) -> Void)?
@@ -93,7 +93,7 @@ public extension ToastMessage {
          accessibilityMessage: String? = nil,
          onAnnouncementFinished: ((Bool) -> Void)? = nil)
     {
-        self.init(icon: { icon }, title: { Text(title) }, duration: duration, position: position, spacing: spacing, cornerRadius: cornerRadius, backgroundColor: backgroundColor, borderWidth: borderWidth, borderColor: borderColor, borderWidthIC: borderWidthIC, borderColorIC: borderColorIC, shadow: shadow, accessibilityMessage: accessibilityMessage ?? String(title.characters), onAnnouncementFinished: onAnnouncementFinished)
+        self.init(icon: { icon }, title: { Text(title) }, duration: duration, position: position, spacing: spacing, cornerRadius: cornerRadius, backgroundColor: backgroundColor, borderWidth: borderWidth, borderColor: borderColor, borderWidthIC: borderWidthIC, borderColorIC: borderColorIC, shadow: shadow, accessibilityMessage: accessibilityMessage, onAnnouncementFinished: onAnnouncementFinished)
     }
 }
 

@@ -26,46 +26,114 @@ public struct ToastMessageBaseStyle: ToastMessageStyle {
             configuration.icon
             configuration.title
         }
-        .onAppear(perform: {
-            if UIAccessibility.isVoiceOverRunning,
-               let message = configuration.accessibilityMessage, !message.isEmpty
-            {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    announceToastMessage(message, completion: configuration.onAnnouncementFinished)
-                }
+        .onAppear {
+            guard UIAccessibility.isVoiceOverRunning,
+                  let message = configuration.accessibilityMessage,
+                  !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                announceToastMessage(message, completion: configuration.onAnnouncementFinished)
             }
-        })
+        }
     }
 }
 
 @MainActor
 private final class ToastMessageAnnouncementObserver {
-    var token: NSObjectProtocol?
+    static let shared = ToastMessageAnnouncementObserver()
+
+    private struct Request {
+        let id = UUID()
+        let message: String
+        let completion: ((Bool) -> Void)?
+    }
+
+    private var token: NSObjectProtocol?
+    private var requests: [Request] = []
+    private var timeout: DispatchWorkItem?
+    private var isBusy = false
+    private var timedOutMessages: Set<String> = []
+
+    private init() {
+        self.token = NotificationCenter.default.addObserver(
+            forName: UIAccessibility.announcementDidFinishNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let message = notification.userInfo?[UIAccessibility.announcementStringValueUserInfoKey] as? String,
+                  let success = notification.userInfo?[UIAccessibility.announcementWasSuccessfulUserInfoKey] as? Bool
+            else { return }
+            MainActor.assumeIsolated {
+                self?.finish(message: message, success: success)
+            }
+        }
+    }
+
+    func announce(_ message: String, completion: ((Bool) -> Void)?) {
+        guard !self.timedOutMessages.contains(message) else {
+            completion?(false)
+            return
+        }
+        // Include requests without callbacks: they also produce finish events.
+        self.requests.append(Request(message: message, completion: completion))
+        if !self.isBusy {
+            self.isBusy = true
+            self.announceNext()
+        }
+    }
+
+    private func announceNext() {
+        guard self.timeout == nil else { return }
+        guard UIAccessibility.isVoiceOverRunning else {
+            self.cancel()
+            return
+        }
+        while let request = self.requests.first, self.timedOutMessages.contains(request.message) {
+            self.requests.removeFirst().completion?(false)
+        }
+        guard let request = self.requests.first else {
+            self.isBusy = false
+            return
+        }
+        let requestID = request.id
+        let message = request.message
+        let timeout = DispatchWorkItem { [weak self] in
+            guard let self, self.requests.first?.id == requestID else { return }
+            self.timedOutMessages.insert(message)
+            self.cancel()
+        }
+        self.timeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: timeout)
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
+    private func finish(message: String, success: Bool) {
+        if self.timedOutMessages.remove(message) != nil { return }
+        guard self.timeout != nil, self.requests.first?.message == message else { return }
+        self.timeout?.cancel()
+        self.timeout = nil
+        let completion = self.requests.removeFirst().completion
+        completion?(success)
+        DispatchQueue.main.async { [weak self] in self?.announceNext() }
+    }
+
+    private func cancel() {
+        self.timeout?.cancel()
+        self.timeout = nil
+        let cancelled = self.requests
+        self.requests.removeAll()
+        self.isBusy = false
+        for request in cancelled {
+            request.completion?(false)
+        }
+    }
 }
 
 @MainActor
 private func announceToastMessage(_ message: String, completion: ((Bool) -> Void)?) {
     guard UIAccessibility.isVoiceOverRunning else { return }
-    if let completion {
-        let observer = ToastMessageAnnouncementObserver()
-        observer.token = NotificationCenter.default.addObserver(
-            forName: UIAccessibility.announcementDidFinishNotification,
-            object: nil,
-            queue: .main
-        ) { notification in
-            MainActor.assumeIsolated {
-                guard notification.userInfo?[UIAccessibility.announcementStringValueUserInfoKey] as? String == message,
-                      let token = observer.token
-                else { return }
-
-                NotificationCenter.default.removeObserver(token)
-                observer.token = nil
-                let success = notification.userInfo?[UIAccessibility.announcementWasSuccessfulUserInfoKey] as? Bool ?? false
-                completion(success)
-            }
-        }
-    }
-    UIAccessibility.post(notification: .announcement, argument: message)
+    ToastMessageAnnouncementObserver.shared.announce(message, completion: completion)
 }
 
 private func getPositionOffset(position: ToastMessagePosition, spacing: CGFloat, viewSize: CGSize, parentViewSize: CGSize) -> CGPoint {
@@ -197,7 +265,7 @@ public extension View {
     ///   - borderWidthIC: The width of the border surrounding the toast message when Increase Contrast is enabled. The default value is `1`.
     ///   - borderColorIC: The color of the border surrounding the toast message when Increase Contrast is enabled. The default value is `Color.preferredColor(.tertiaryLabel)`.
     ///   - shadow: A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
-    ///   - accessibilityMessage: The message read by VoiceOver. Defaults to the title when nil.
+    ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
     ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
@@ -228,7 +296,7 @@ public extension View {
                                            borderWidthIC: borderWidthIC,
                                            borderColorIC: borderColorIC,
                                            shadow: shadow,
-                                           accessibilityMessage: accessibilityMessage ?? String(title.characters),
+                                           accessibilityMessage: accessibilityMessage,
                                            onAnnouncementFinished: onAnnouncementFinished,
                                            isPresented: isPresented))
     }
@@ -242,7 +310,7 @@ public extension View {
     ///   - position: The position of the toast message relative to its parent view. `.center` puts the toast message in the center of its parent view, `.above` aligns it above the view, and `.below` aligns it below the view. The default value is `.center`.
     ///   - spacing: The amount of spacing to put in between the toast message and the frame of its parent view. This only applies to the `.above` and `.below` positions, and negative values are converted to `0`. The default value is `0`.
     ///   - style: A `ToastMessageStyle` object to apply to the toast message. This is equivalent to adding a `.toastMessageStyle(style)` modifier to a standalone ToastMessage component.
-    ///   - accessibilityMessage: The message read by VoiceOver. Defaults to the title when nil.
+    ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
     ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
@@ -261,7 +329,7 @@ public extension View {
                                                       position: position,
                                                       spacing: spacing,
                                                       style: style,
-                                                      accessibilityMessage: accessibilityMessage ?? String(title.characters),
+                                                      accessibilityMessage: accessibilityMessage,
                                                       onAnnouncementFinished: onAnnouncementFinished,
                                                       isPresented: isPresented))
     }
@@ -281,7 +349,7 @@ public extension View {
     ///   - borderWidthIC: The width of the border surrounding the toast message when Increase Contrast is enabled. The default value is `1`.
     ///   - borderColorIC: The color of the border surrounding the toast message when Increase Contrast is enabled. The default value is `Color.preferredColor(.tertiaryLabel)`.
     ///   - shadow: A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
-    ///   - accessibilityMessage: The message read by VoiceOver. Defaults to the title when nil.
+    ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
     ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
@@ -312,7 +380,7 @@ public extension View {
                                            borderWidthIC: borderWidthIC,
                                            borderColorIC: borderColorIC,
                                            shadow: shadow,
-                                           accessibilityMessage: accessibilityMessage ?? title,
+                                           accessibilityMessage: accessibilityMessage,
                                            onAnnouncementFinished: onAnnouncementFinished,
                                            isPresented: isPresented))
     }
@@ -326,7 +394,7 @@ public extension View {
     ///   - position: The position of the toast message relative to its parent view. `.center` puts the toast message in the center of its parent view, `.above` aligns it above the view, and `.below` aligns it below the view. The default value is `.center`.
     ///   - spacing: The amount of spacing to put in between the toast message and the frame of its parent view. This only applies to the `.above` and `.below` positions, and negative values are converted to `0`. The default value is `0`.
     ///   - style: A `ToastMessageStyle` object to apply to the toast message. This is equivalent to adding a `.toastMessageStyle(style)` modifier to a standalone ToastMessage component.
-    ///   - accessibilityMessage: The message read by VoiceOver. Defaults to the title when nil.
+    ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
     ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
@@ -345,7 +413,7 @@ public extension View {
                                                       position: position,
                                                       spacing: spacing,
                                                       style: style,
-                                                      accessibilityMessage: accessibilityMessage ?? title,
+                                                      accessibilityMessage: accessibilityMessage,
                                                       onAnnouncementFinished: onAnnouncementFinished,
                                                       isPresented: isPresented))
     }
@@ -365,7 +433,7 @@ public extension View {
     ///   - borderWidthIC: The width of the border surrounding the toast message when Increase Contrast is enabled. The default value is `1`.
     ///   - borderColorIC: The color of the border surrounding the toast message when Increase Contrast is enabled. The default value is `Color.preferredColor(.tertiaryLabel)`.
     ///   - shadow: A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
-    ///   - accessibilityMessage: The message read by VoiceOver for a custom title view. Supply explicitly; nil or an empty string skips announcement.
+    ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
     ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
@@ -410,7 +478,7 @@ public extension View {
     ///   - position: The position of the toast message relative to its parent view. `.center` puts the toast message in the center of its parent view, `.above` aligns it above the view, and `.below` aligns it below the view. The default value is `.center`.
     ///   - spacing: The amount of spacing to put in between the toast message and the frame of its parent view. This only applies to the `.above` and `.below` positions, and negative values are converted to `0`. The default value is `0`.
     ///   - style: A `ToastMessageStyle` object to apply to the toast message. This is equivalent to adding a `.toastMessageStyle(style)` modifier to a standalone ToastMessage component.
-    ///   - accessibilityMessage: The message read by VoiceOver for a custom title view. Supply explicitly; nil or an empty string skips announcement.
+    ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
     ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
@@ -460,7 +528,7 @@ public extension View {
     ///   - duration: The duration in seconds for which the toast message is shown. The default value is `1`.
     ///   - verticalPosition: The vertical position of the toast message's origin, defined as an offset from the top edge of the view that the modifier was applied to. A value of `0` places the toast message at the top of the parent view, a value of `1` places it at the bottom, and a value of `0.5` places it in the center. A negative value shifts it above the parent view.
     ///   - style: A `ToastMessageStyle` object to apply to the toast message. This is equivalent to adding a `.toastMessageStyle(style)` modifier to a standalone ToastMessage component.
-    ///   - accessibilityMessage: The message read by VoiceOver for a custom title view. Supply explicitly; nil or an empty string skips announcement.
+    ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
     ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
