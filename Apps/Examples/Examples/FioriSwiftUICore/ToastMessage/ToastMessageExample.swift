@@ -48,11 +48,12 @@ struct ToastMessageBasicInstantiationExample: View {
                       icon: {
                           Image(systemName: "info.circle")
                       },
-                      title: {
-                          Text("Toast Message Title")
-                      },
+                      title: "Toast Message Title",
                       duration: self.duration,
-                      accessibilityMessage: self.selectedAccessibilityMessage)
+                      accessibilityMessage: self.selectedAccessibilityMessage,
+                      onAnnouncementFinished: { success in
+                          print("Toast announcement finished: \(success)")
+                      })
         .navigationTitle("Toast Message")
     }
 }

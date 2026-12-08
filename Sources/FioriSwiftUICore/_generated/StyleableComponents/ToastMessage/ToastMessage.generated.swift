@@ -28,8 +28,10 @@ public struct ToastMessage {
     let borderColorIC: Color
     /// A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
     let shadow: FioriShadowStyle?
-    /// A message communicating the toast message's content to be read by voiceover when the component appears.
+    /// The message read by VoiceOver. Nil falls back to a string title. Custom title views require an explicit message.
     let accessibilityMessage: String?
+    /// Called on the main thread when VoiceOver finishes the announcement. True indicates successful completion; false indicates interruption. Not called if no announcement is submitted.
+    let onAnnouncementFinished: ((Bool) -> Void)?
 
     @Environment(\.toastMessageStyle) var style
 
@@ -50,6 +52,7 @@ public struct ToastMessage {
                 borderColorIC: Color = Color.preferredColor(.tertiaryLabel),
                 shadow: FioriShadowStyle? = FioriShadowStyle.level3,
                 accessibilityMessage: String? = nil,
+                onAnnouncementFinished: ((Bool) -> Void)? = nil,
                 componentIdentifier: String? = ToastMessage.identifier)
     {
         self.icon = Icon(icon: icon, componentIdentifier: componentIdentifier)
@@ -65,6 +68,7 @@ public struct ToastMessage {
         self.borderColorIC = borderColorIC
         self.shadow = shadow
         self.accessibilityMessage = accessibilityMessage
+        self.onAnnouncementFinished = onAnnouncementFinished
         self.componentIdentifier = componentIdentifier ?? ToastMessage.identifier
     }
 }
@@ -86,9 +90,10 @@ public extension ToastMessage {
          borderWidthIC: CGFloat = 1,
          borderColorIC: Color = Color.preferredColor(.tertiaryLabel),
          shadow: FioriShadowStyle? = FioriShadowStyle.level3,
-         accessibilityMessage: String? = nil)
+         accessibilityMessage: String? = nil,
+         onAnnouncementFinished: ((Bool) -> Void)? = nil)
     {
-        self.init(icon: { icon }, title: { Text(title) }, duration: duration, position: position, spacing: spacing, cornerRadius: cornerRadius, backgroundColor: backgroundColor, borderWidth: borderWidth, borderColor: borderColor, borderWidthIC: borderWidthIC, borderColorIC: borderColorIC, shadow: shadow, accessibilityMessage: accessibilityMessage)
+        self.init(icon: { icon }, title: { Text(title) }, duration: duration, position: position, spacing: spacing, cornerRadius: cornerRadius, backgroundColor: backgroundColor, borderWidth: borderWidth, borderColor: borderColor, borderWidthIC: borderWidthIC, borderColorIC: borderColorIC, shadow: shadow, accessibilityMessage: accessibilityMessage ?? String(title.characters), onAnnouncementFinished: onAnnouncementFinished)
     }
 }
 
@@ -111,6 +116,7 @@ public extension ToastMessage {
         self.borderColorIC = configuration.borderColorIC
         self.shadow = configuration.shadow
         self.accessibilityMessage = configuration.accessibilityMessage
+        self.onAnnouncementFinished = configuration.onAnnouncementFinished
         self._shouldApplyDefaultStyle = shouldApplyDefaultStyle
         self.componentIdentifier = configuration.componentIdentifier
     }
@@ -121,7 +127,7 @@ extension ToastMessage: View {
         if self._shouldApplyDefaultStyle {
             self.defaultStyle()
         } else {
-            self.style.resolve(configuration: .init(componentIdentifier: self.componentIdentifier, icon: .init(self.icon), title: .init(self.title), duration: self.duration, position: self.position, spacing: self.spacing, cornerRadius: self.cornerRadius, backgroundColor: self.backgroundColor, borderWidth: self.borderWidth, borderColor: self.borderColor, borderWidthIC: self.borderWidthIC, borderColorIC: self.borderColorIC, shadow: self.shadow, accessibilityMessage: self.accessibilityMessage)).typeErased
+            self.style.resolve(configuration: .init(componentIdentifier: self.componentIdentifier, icon: .init(self.icon), title: .init(self.title), duration: self.duration, position: self.position, spacing: self.spacing, cornerRadius: self.cornerRadius, backgroundColor: self.backgroundColor, borderWidth: self.borderWidth, borderColor: self.borderColor, borderWidthIC: self.borderWidthIC, borderColorIC: self.borderColorIC, shadow: self.shadow, accessibilityMessage: self.accessibilityMessage, onAnnouncementFinished: self.onAnnouncementFinished)).typeErased
                 .transformEnvironment(\.toastMessageStyleStack) { stack in
                     if !stack.isEmpty {
                         stack.removeLast()
@@ -139,7 +145,7 @@ private extension ToastMessage {
     }
 
     func defaultStyle() -> some View {
-        ToastMessage(.init(componentIdentifier: self.componentIdentifier, icon: .init(self.icon), title: .init(self.title), duration: self.duration, position: self.position, spacing: self.spacing, cornerRadius: self.cornerRadius, backgroundColor: self.backgroundColor, borderWidth: self.borderWidth, borderColor: self.borderColor, borderWidthIC: self.borderWidthIC, borderColorIC: self.borderColorIC, shadow: self.shadow, accessibilityMessage: self.accessibilityMessage))
+        ToastMessage(.init(componentIdentifier: self.componentIdentifier, icon: .init(self.icon), title: .init(self.title), duration: self.duration, position: self.position, spacing: self.spacing, cornerRadius: self.cornerRadius, backgroundColor: self.backgroundColor, borderWidth: self.borderWidth, borderColor: self.borderColor, borderWidthIC: self.borderWidthIC, borderColorIC: self.borderColorIC, shadow: self.shadow, accessibilityMessage: self.accessibilityMessage, onAnnouncementFinished: self.onAnnouncementFinished))
             .shouldApplyDefaultStyle(false)
             .toastMessageStyle(ToastMessageFioriStyle.ContentFioriStyle())
             .typeErased

@@ -1237,8 +1237,11 @@ protocol _ToastMessageComponent: _IconComponent, _TitleComponent {
     /// A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
     var shadow: FioriShadowStyle? { get }
     // sourcery: defaultValue = nil
-    /// A message communicating the toast message's content to be read by voiceover when the component appears.
+    /// The message read by VoiceOver. Nil falls back to a string title. Custom title views require an explicit message.
     var accessibilityMessage: String? { get }
+    // sourcery: defaultValue = nil
+    /// Called on the main thread when VoiceOver finishes the announcement. True indicates successful completion; false indicates interruption. Not called if no announcement is submitted.
+    var onAnnouncementFinished: ((Bool) -> Void)? { get }
 }
 
 // sourcery: CompositeComponent
