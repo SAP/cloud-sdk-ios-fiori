@@ -19,6 +19,10 @@ struct AuthenticationExamples: View {
             {
                 Text("Basic Authentication")
             }
+
+            NavigationLink(destination: MultiUserAuthenticationExample()) {
+                Text("Multi-User Authentication")
+            }
             
             Button("Dynamic Authentication") {
                 self.showsDynamicAuth = true
@@ -96,6 +100,248 @@ struct BasicAuthenticationExample: View {
                            bannerTapped: nil,
                            alignment: nil,
                            messageType: self.messageType)
+    }
+}
+
+private struct DemoAuthenticationAccount: Identifiable {
+    let id: String
+    let name: String
+    let detail: String
+}
+
+struct MultiUserAuthenticationExample: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var accounts = [
+        DemoAuthenticationAccount(id: "user-1", name: "Alex Morgan", detail: "alex.morgan@example.com"),
+        DemoAuthenticationAccount(id: "user-2", name: "Jamie Lee", detail: "jamie.lee@example.com"),
+        DemoAuthenticationAccount(id: "user-3", name: "Taylor Chen", detail: "Employee 1042")
+    ]
+    @State private var selectedUserID: String? = "user-1"
+    @State private var passcode = ""
+    @State private var errorMessage: String?
+    @State private var showsCustomAuthentication = false
+
+    var body: some View {
+        self.authentication(isCustomized: self.showsCustomAuthentication)
+            .overlay(alignment: .topLeading) {
+                Button {
+                    self.dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.preferredColor(.tintColor))
+                        .frame(width: 40, height: 40)
+                        .background(Color.preferredColor(.secondaryGroupedBackground), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back")
+                .padding(.top, 8)
+                .padding(.leading, 16)
+            }
+            .overlay(alignment: .topTrailing) {
+                self.authenticationStyleToggle
+            }
+    }
+
+    private func authentication(isCustomized: Bool) -> some View {
+        Authentication(
+            detailImage: {
+                if isCustomized {
+                    HStack(spacing: 12) {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.largeTitle)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("ACME")
+                                .font(.fiori(forTextStyle: .title2, weight: .bold))
+                            Text("SECURE ACCESS")
+                                .font(.caption)
+                        }
+                    }
+                    .foregroundStyle(Color.preferredColor(.tintColor))
+                    .padding(.vertical, 12)
+                } else {
+                    VStack(spacing: 8) {
+                        Spacer().frame(height: 12)
+                        Image("SAPLogo")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 54, height: 54)
+                    }
+                    .foregroundStyle(Color.preferredColor(.tintColor))
+                }
+            },
+            title: {
+                if isCustomized {
+                    Text("Sign in to ACME")
+                        .font(.fiori(forTextStyle: .title1, weight: .bold))
+                        .foregroundStyle(Color.preferredColor(.primaryLabel))
+                } else {
+                    Text("Welcome Back")
+                        .font(.fiori(forTextStyle: .title1, weight: .bold))
+                        .foregroundStyle(Color.preferredColor(.primaryLabel))
+                }
+            },
+            subtitle: {
+                if isCustomized {
+                    Text("Enter the passcode for your selected account.")
+                        .font(.fiori(forTextStyle: .body))
+                        .foregroundStyle(Color.preferredColor(.secondaryLabel))
+                        .multilineTextAlignment(.center)
+                }
+            },
+            authInput: {
+                if isCustomized {
+                    TextFieldFormView(title: "Passcode",
+                                      text: self.$passcode,
+                                      isSecureEnabled: true,
+                                      placeholder: "Enter your passcode")
+                        .textFieldFormViewStyle(AuthTextFieldStyle())
+                } else {
+                    TextFieldFormView(title: "",
+                                      text: self.$passcode,
+                                      isSecureEnabled: true,
+                                      placeholder: "Passcode")
+                        .textFieldFormViewStyle(AuthTextFieldStyle())
+                }
+            },
+            signInAction: {
+                if isCustomized {
+                    FioriButton { _ in
+                        Label("Unlock", systemImage: "lock.fill")
+                    }
+                } else {
+                    FioriButton { _ in Text("Sign In") }
+                }
+            },
+            isDisabled: self.selectedUserID == nil || self.passcode.isEmpty,
+            didSignIn: {
+                print("Signing in user: \(self.selectedUserID ?? "none")")
+                self.errorMessage = "Incorrect passcode. Please try again."
+            }
+        )
+        .onChange(of: self.passcode) { _, _ in
+            self.errorMessage = nil
+        }
+        .authenticationStyle(self.makeMultiUserAuthenticationStyle(isCustomized: isCustomized))
+    }
+
+    private func makeMultiUserAuthenticationStyle(isCustomized: Bool) -> MultiUserAuthenticationStyle<DemoAuthenticationAccount, DemoAuthenticationAccountPickerRow> {
+        let style = MultiUserAuthenticationStyle(
+            accounts: self.accounts,
+            selectedUserID: self.$selectedUserID,
+            userName: \.name,
+            userInfo: \.detail,
+            searchFilter: { account, query in
+                account.name.localizedCaseInsensitiveContains(query)
+                    || account.detail.localizedCaseInsensitiveContains(query)
+            },
+            onAddUser: self.addUser,
+            onForgotPasscode: { print("Start passcode reset flow") },
+            errorMessageBinding: self.$errorMessage
+        ) { account in
+            DemoAuthenticationAccountPickerRow(account: account)
+        }
+
+        guard isCustomized else { return style }
+
+        return style
+            .withAccountProfileContent { account in
+                DemoCustomAuthenticationAccountProfile(account: account)
+            }
+            .withSwitchUserActionContent { openPicker in
+                Button(action: openPicker) {
+                    Label("Choose another account", systemImage: "person.2")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .withForgotPasscodeActionContent { resetPasscode in
+                Button("Reset passcode", action: resetPasscode)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.preferredColor(.tintColor))
+            }
+            .withErrorMessageContent { message in
+                Label(message, systemImage: "exclamationmark.circle.fill")
+                    .font(.fiori(forTextStyle: .footnote))
+                    .foregroundStyle(Color.preferredColor(.negativeLabel))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .withAddUserActionContent { addUser in
+                Button(action: addUser) {
+                    Label("Add account", systemImage: "person.badge.plus")
+                }
+            }
+            .withSignInButtonStyle(FioriSecondaryButtonStyle(colorStyle: .tint, maxWidth: .infinity, minHeight: 44))
+    }
+
+    private var authenticationStyleToggle: some View {
+        HStack(spacing: 8) {
+            Toggle("Use custom Authentication", isOn: self.$showsCustomAuthentication)
+                .labelsHidden()
+                .tint(Color.preferredColor(.tintColor))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.preferredColor(.secondaryGroupedBackground), in: Capsule())
+        .padding(.top, 8)
+        .padding(.trailing, 16)
+    }
+
+    private func addUser() {
+        let newAccount = DemoAuthenticationAccount(
+            id: UUID().uuidString,
+            name: "New User \(self.accounts.count + 1)",
+            detail: "new.user@example.com"
+        )
+        self.accounts.append(newAccount)
+        self.selectedUserID = newAccount.id
+    }
+}
+
+private struct DemoAuthenticationAccountPickerRow: View {
+    let account: DemoAuthenticationAccount
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "person.crop.circle.fill")
+                .font(.title2)
+                .foregroundStyle(Color.preferredColor(.tertiaryLabel))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(self.account.name)
+                    .font(.fiori(forTextStyle: .headline))
+                Text(self.account.detail)
+                    .font(.fiori(forTextStyle: .subheadline))
+                    .foregroundStyle(Color.preferredColor(.secondaryLabel))
+            }
+        }
+    }
+}
+
+private struct DemoCustomAuthenticationAccountProfile: View {
+    let account: DemoAuthenticationAccount
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(self.initials)
+                .font(.fiori(fixedSize: 40, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 104, height: 104)
+                .background(Color.preferredColor(.tintColor), in: Circle())
+
+            Text(self.account.name)
+                .font(.fiori(forTextStyle: .title2, weight: .bold))
+                .foregroundStyle(Color.preferredColor(.primaryLabel))
+
+            Text(self.account.detail)
+                .font(.fiori(forTextStyle: .footnote))
+                .foregroundStyle(Color.preferredColor(.secondaryLabel))
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var initials: String {
+        String(self.account.name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first))
     }
 }
 

@@ -739,3 +739,18 @@
 
 /* XMSG: Passcode policy requirement - digits only */
 "Digits only" = "Digits only";
+
+/* XFLD: Search field placeholder in the on-device account picker for multi-user authentication */
+"Search users on this device" = "Search users on this device";
+
+/* XTIT: Placeholder shown when no account is selected on the multi-user authentication screen */
+"Select User" = "Select User";
+
+/* XBUT: Action that opens the account picker from the multi-user authentication screen */
+"Switch or Add User" = "Switch or Add User";
+
+/* XBUT: Action to start passcode recovery from the multi-user authentication screen */
+"Forgot passcode?" = "Forgot passcode?";
+
+/* XACT: Accessibility label for the add-user action in the account picker */
+"Add User" = "Add User";
