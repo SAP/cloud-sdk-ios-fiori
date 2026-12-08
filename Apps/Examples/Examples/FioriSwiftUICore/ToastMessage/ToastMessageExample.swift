@@ -31,7 +31,7 @@ struct ToastMessageExample: View {
 struct ToastMessageBasicInstantiationExample: View {
     @State var show: Bool = false
     @State var duration: Double = 2
-    @State var selectedAccessibilityMessage: String?
+    @State var selectedAccessibilityMessage: String? = "Product saved."
     @Environment(\.globalToastMessageSettings) var globalToastMessageSettings
     
     var body: some View {
@@ -52,7 +52,10 @@ struct ToastMessageBasicInstantiationExample: View {
                           Text("Toast Message Title")
                       },
                       duration: self.duration,
-                      accessibilityMessage: self.selectedAccessibilityMessage)
+                      accessibilityMessage: self.selectedAccessibilityMessage,
+                      onAnnouncementFinished: { success in
+                          print("Toast announcement finished: \(success)")
+                      })
         .navigationTitle("Toast Message")
     }
 }

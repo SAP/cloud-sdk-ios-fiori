@@ -36,6 +36,7 @@ public struct ToastMessageConfiguration {
     public let borderColorIC: Color
     public let shadow: FioriShadowStyle?
     public let accessibilityMessage: String?
+    public let onAnnouncementFinished: ((Bool) -> Void)?
 
     public typealias Icon = ConfigurationViewWrapper
     public typealias Title = ConfigurationViewWrapper

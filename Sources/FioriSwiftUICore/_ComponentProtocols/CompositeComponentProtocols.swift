@@ -1239,6 +1239,9 @@ protocol _ToastMessageComponent: _IconComponent, _TitleComponent {
     // sourcery: defaultValue = nil
     /// A message communicating the toast message's content to be read by voiceover when the component appears.
     var accessibilityMessage: String? { get }
+    // sourcery: defaultValue = nil
+    /// Called on the main thread when VoiceOver finishes the announcement. True indicates successful completion; false indicates interruption. Not called if no announcement is submitted.
+    var onAnnouncementFinished: ((Bool) -> Void)? { get }
 }
 
 // sourcery: CompositeComponent
