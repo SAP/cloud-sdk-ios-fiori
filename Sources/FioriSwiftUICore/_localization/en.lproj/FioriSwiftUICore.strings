@@ -463,6 +463,21 @@
 /* XBUT: Sign In Action in the Authentication */
 "Sign In" = "Sign In";
 
+/* XBUT: Optional action to skip passcode setup */
+"Skip For Now" = "Skip For Now";
+
+/* XMSG: Authentication feedback when one attempt remains */
+"You have 1 attempt left" = "You have 1 attempt left";
+
+/* XMSG: Authentication feedback showing the number of attempts remaining */
+"You have %d attempts left" = "You have %d attempts left";
+
+/* XMSG: Authentication feedback when no attempts remain */
+"No more attempts left." = "No more attempts left.";
+
+/* XBUT: Optional biometric sign-in action */
+"Sign in with biometrics" = "Sign in with biometrics";
+
 /* XMSG: Placeholder text for inputView in the Authentication */
 "username" = "username";
 

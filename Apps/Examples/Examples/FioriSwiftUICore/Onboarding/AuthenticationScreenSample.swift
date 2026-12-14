@@ -34,6 +34,18 @@ struct AuthenticationExamples: View {
                 Text("Passcode Policy")
             }
 
+            NavigationLink(destination: AuthenticationCapabilitiesExample()) {
+                Text("Authentication Environment Options")
+            }
+
+            NavigationLink(destination: BiometricAuthenticationExample()) {
+                Text("Biometric Authentication")
+            }
+
+            NavigationLink(destination: AuthenticationFlowExample()) {
+                Text("Auth Flow(pw:1234)")
+            }
+
             NavigationLink(
                 destination: CreatePasscodeFlowExample(showsIllustratedMessage: self.showsIllustratedMessage))
             {
@@ -53,7 +65,7 @@ struct AuthenticationExamples: View {
         }
         .navigationBarTitle("Authentication Examples", displayMode: .inline)
         .sheet(isPresented: self.$showsDynamicAuth) {
-            NavigationView {
+            NavigationStack {
                 DynamicAuthenticationExample(showsIllustratedMessage: self.showsIllustratedMessage)
             }
         }
@@ -110,7 +122,6 @@ private struct DemoAuthenticationAccount: Identifiable {
 }
 
 struct MultiUserAuthenticationExample: View {
-    @Environment(\.dismiss) private var dismiss
     @State private var accounts = [
         DemoAuthenticationAccount(id: "user-1", name: "Alex Morgan", detail: "alex.morgan@example.com"),
         DemoAuthenticationAccount(id: "user-2", name: "Jamie Lee", detail: "jamie.lee@example.com"),
@@ -123,23 +134,17 @@ struct MultiUserAuthenticationExample: View {
 
     var body: some View {
         self.authentication(isCustomized: self.showsCustomAuthentication)
-            .overlay(alignment: .topLeading) {
-                Button {
-                    self.dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.preferredColor(.tintColor))
-                        .frame(width: 40, height: 40)
-                        .background(Color.preferredColor(.secondaryGroupedBackground), in: Circle())
+            .navigationTitle("Multi-User Authentication")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle("Use custom Authentication", isOn: self.$showsCustomAuthentication)
+                    } label: {
+                        Label("Appearance", systemImage: "paintbrush")
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back")
-                .padding(.top, 8)
-                .padding(.leading, 16)
-            }
-            .overlay(alignment: .topTrailing) {
-                self.authenticationStyleToggle
             }
     }
 
@@ -272,19 +277,6 @@ struct MultiUserAuthenticationExample: View {
                 }
             }
             .withSignInButtonStyle(FioriSecondaryButtonStyle(colorStyle: .tint, maxWidth: .infinity, minHeight: 44))
-    }
-
-    private var authenticationStyleToggle: some View {
-        HStack(spacing: 8) {
-            Toggle("Use custom Authentication", isOn: self.$showsCustomAuthentication)
-                .labelsHidden()
-                .tint(Color.preferredColor(.tintColor))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.preferredColor(.secondaryGroupedBackground), in: Capsule())
-        .padding(.top, 8)
-        .padding(.trailing, 16)
     }
 
     private func addUser() {
@@ -520,6 +512,63 @@ struct PasscodePolicyAuthenticationExample: View {
         }
         .authenticationStyle(PasscodePolicyAuthenticationStyle(passcode: self.$passcode, policy: self.policy))
         .navigationBarTitle("Passcode Policy", displayMode: .inline)
+    }
+}
+
+// MARK: - Authentication environment options
+
+/// The example application provides failed-attempt results through EnvironmentValues.
+struct AuthenticationCapabilitiesExample: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var passcode = ""
+    @State private var attemptsRemaining = 3
+    @State private var errorMessage: String?
+    @State private var showsSkipPasscode = true
+
+    private let policy = FioriPasscodePolicy(minLength: 4, isDigitsOnly: true)
+
+    var body: some View {
+        Authentication(
+            title: { Text("Sign In with Passcode") },
+            subtitle: { Text("Enter your four-digit passcode.") },
+            isDisabled: !self.policy.validate(passcode: self.passcode)
+        ) {
+            self.rejectPasscodeForDemo()
+        }
+        .authenticationStyle(PasscodePolicyAuthenticationStyle(passcode: self.$passcode, policy: self.policy))
+        .authenticationRetryLimit(3)
+        .authenticationAttemptsRemaining(self.attemptsRemaining)
+        .authenticationErrorMessage(self.errorMessage)
+        .authenticationNoPasscodeRequired(self.showsSkipPasscode) { self.dismiss() }
+        .authenticationIsLocalizingDigitsToLatin()
+        .onChange(of: self.passcode) { _, _ in
+            if self.attemptsRemaining > 0 {
+                self.errorMessage = nil
+            }
+        }
+        .navigationBarTitle("Authentication Environment", displayMode: .inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Toggle("Show Skip Passcode", isOn: self.$showsSkipPasscode)
+                } label: {
+                    Label("Example Options", systemImage: "slider.horizontal.3")
+                }
+            }
+        }
+    }
+
+    private func rejectPasscodeForDemo() {
+        guard self.attemptsRemaining > 0 else { return }
+        self.attemptsRemaining -= 1
+        self.errorMessage = "The passcode was not accepted."
+    }
+}
+
+/// Opens the biometric enablement page directly, using the same application flow as the full example.
+struct BiometricAuthenticationExample: View {
+    var body: some View {
+        AuthenticationFlowExample(startsWithBiometricEnablement: true)
     }
 }
 

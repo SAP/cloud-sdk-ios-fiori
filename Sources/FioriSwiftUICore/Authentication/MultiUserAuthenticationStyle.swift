@@ -2,7 +2,7 @@ import FioriThemeManager
 import Foundation
 import SwiftUI
 
-private struct AuthenticationErrorShakeEffect: GeometryEffect {
+struct AuthenticationErrorShakeEffect: GeometryEffect {
     var animatableData: CGFloat
 
     func effectValue(size: CGSize) -> ProjectionTransform {
@@ -34,6 +34,7 @@ private struct AuthenticationErrorShakeEffect: GeometryEffect {
 /// }
 /// ```
 public struct MultiUserAuthenticationStyle<Account: Identifiable, RowContent: View>: AuthenticationStyle where Account.ID: Hashable {
+    @Environment(\.self) private var authenticationEnvironment
     private let accounts: [Account]
     @Binding private var selectedUserID: Account.ID?
     private let userName: (Account) -> String
@@ -175,7 +176,7 @@ public struct MultiUserAuthenticationStyle<Account: Identifiable, RowContent: Vi
                     configuration.authInput
                         .padding(.top, 24)
 
-                    if let errorMessage = self.errorMessage, !errorMessage.isEmpty {
+                    if let errorMessage = self.authenticationMessage {
                         self.errorMessageView(errorMessage)
                             .padding(.top, 8)
                     }
@@ -190,12 +191,12 @@ public struct MultiUserAuthenticationStyle<Account: Identifiable, RowContent: Vi
             .scrollDismissesKeyboard(.interactively)
             .background(Color.preferredColor(.primaryBackground))
         }
+        .modifier(AuthenticationSkipPasscodeFooterModifier())
         .navigationDestination(isPresented: self.$isUserPickerPresented) {
             self.userPickerDestination
         }
-        .toolbar(.hidden, for: .navigationBar)
-        .onChange(of: self.errorMessage) { oldValue, newValue in
-            guard oldValue?.isEmpty != false, let newValue, !newValue.isEmpty else { return }
+        .onChange(of: self.authenticationMessage) { _, newValue in
+            guard newValue != nil, self.hasAuthenticationError else { return }
             self.errorMessageShakeCount += 1
         }
         .background(Color.preferredColor(.primaryBackground))
@@ -204,6 +205,14 @@ public struct MultiUserAuthenticationStyle<Account: Identifiable, RowContent: Vi
     private var selectedAccount: Account? {
         guard let selectedUserID = self.selectedUserID else { return nil }
         return self.accounts.first(where: { $0.id == selectedUserID })
+    }
+
+    private var authenticationMessage: String? {
+        self.authenticationEnvironment.authenticationMessage(errorMessage: self.errorMessage)
+    }
+
+    private var hasAuthenticationError: Bool {
+        self.errorMessage?.isEmpty == false || self.authenticationEnvironment.authenticationErrorMessage?.isEmpty == false
     }
 
     private var selectedAccountName: String {
@@ -287,12 +296,12 @@ public struct MultiUserAuthenticationStyle<Account: Identifiable, RowContent: Vi
                 self.signInButton(configuration)
                 self.switchUserButton
             }
-            .padding(.top, self.errorMessage == nil ? 20 : 16)
+            .padding(.top, self.authenticationMessage == nil ? 20 : 16)
 
             self.forgotPasscodeButton
         } else {
             self.signInButton(configuration)
-                .padding(.top, self.errorMessage == nil ? 20 : 16)
+                .padding(.top, self.authenticationMessage == nil ? 20 : 16)
 
             self.forgotPasscodeButton
 
@@ -306,12 +315,13 @@ public struct MultiUserAuthenticationStyle<Account: Identifiable, RowContent: Vi
             .fioriButtonStyle(self.signInButtonStyle ?? AnyFioriButtonStyle(FioriPrimaryButtonStyle(.infinity, minHeight: 39)))
             .frame(maxWidth: .infinity, minHeight: 39)
             .onSimultaneousTapGesture {
-                if self.errorMessage?.isEmpty == false {
+                guard !configuration.isDisabled, !self.authenticationEnvironment.authenticationRetriesExhausted else { return }
+                if self.hasAuthenticationError {
                     self.errorMessageShakeCount += 1
                 }
                 configuration.didSignIn?()
             }
-            .disabled(configuration.isDisabled)
+            .disabled(configuration.isDisabled || self.authenticationEnvironment.authenticationRetriesExhausted)
     }
 
     @ViewBuilder
