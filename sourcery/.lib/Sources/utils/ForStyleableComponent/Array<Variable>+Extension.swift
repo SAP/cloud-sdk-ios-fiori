@@ -182,7 +182,7 @@ extension [Variable] {
     
     var viewEmptyCheckingBody: String {
         let ret = self.filter { variable in
-            variable.isResultBuilder
+            variable.isResultBuilder || variable.isViewArrayBuilder
         }.compactMap { variable in
             let name = variable.name
             if variable.isResultBuilder,
@@ -191,6 +191,8 @@ extension [Variable] {
                 return "\(name).isEmpty"
             } else if variable.isOptional {
                 return "\(name) == nil"
+            } else if variable.isViewArrayBuilder {
+                return "\(name)().isEmpty"
             } else {
                 return nil
             }

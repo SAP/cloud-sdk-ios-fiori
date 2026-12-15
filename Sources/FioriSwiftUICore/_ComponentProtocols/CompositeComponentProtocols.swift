@@ -666,6 +666,7 @@ protocol _MenuSelectionComponent: _ActionComponent {
     /// A closure that returns the list of views to display as menu items. Defaults to an empty array when not provided.
     // sourcery: defaultValue = "{ [] }"
     // sourcery: resultBuilder.defaultValue = "{ [] }"
+    // sourcery: viewArrayBuilder
     var menuItems: () -> [any View] { get }
 }
 
