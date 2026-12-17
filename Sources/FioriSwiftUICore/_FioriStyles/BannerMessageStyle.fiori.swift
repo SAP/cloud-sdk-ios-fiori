@@ -403,6 +403,7 @@ struct BannerMessageModifier: ViewModifier {
     @Binding private var bannerMultiMessages: [BannerMessageListModel]
     
     @State private var showingMessageDetail: Bool = false
+    @State private var isBannerVisible = false
     
     @Environment(\.isBannerMessagePersistent) var isBannerMessagePersistent
     
@@ -574,21 +575,40 @@ struct BannerMessageModifier: ViewModifier {
             .animation(.easeInOut, value: self.isPresented)
         } else {
             // If pushContentDown is false, we use the OVERLAY layout.
-            content
-                .overlay(alignment: .top) {
-                    if self.isPresented {
-                        self.bannerMessage
-                            .transition(.opacity)
+            VStack(spacing: 0) {
+                if self.isBannerVisible {
+                    Color.clear.frame(height: 1)
+                }
+                content
+            }
+            .overlay(alignment: .top) {
+                if self.isPresented {
+                    self.bannerMessage
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut, value: self.isPresented)
+            .ifApply(self.horizontalSizeClass == .compact, content: {
+                $0.popover(isPresented: self.$showingMessageDetail) {
+                    self.bannerMultiMessageSheet
+                        .presentationDetents([.medium, .large])
+                }
+            })
+            .focused(self.$focusState)
+            .onChange(of: self.isPresented) { _, newValue in
+                if newValue {
+                    self.isBannerVisible = true
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        if !self.isPresented {
+                            self.isBannerVisible = false
+                        }
                     }
                 }
-                .animation(.easeInOut, value: self.isPresented)
-                .ifApply(UIDevice.current.userInterfaceIdiom == .phone, content: {
-                    $0.popover(isPresented: self.$showingMessageDetail) {
-                        self.bannerMultiMessageSheet
-                            .presentationDetents([.medium, .large])
-                    }
-                })
-                .focused(self.$focusState)
+            }
+            .onAppear {
+                self.isBannerVisible = self.isPresented
+            }
         }
     }
     
