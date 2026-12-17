@@ -45,6 +45,7 @@ struct KeyValueFormViewExample: View {
     @State var isRequired = false
     @State var showList = true
     @State var isLoading: Bool = false
+    @State var showAINotice = false
     @FocusState private var isFocused: Bool
     @State private var isEditing: Bool = false
     
@@ -81,10 +82,12 @@ struct KeyValueFormViewExample: View {
                     Text("Existing Text")
                         .italic()
                     KeyValueFormView(title: self.key2, text: self.isLoading ? self.$valueText3 : self.$valueText2, placeholder: "KeyValueFormView", errorMessage: self.getErrorMessage(), maxTextLength: self.getMaxTextLength(), hintText: self.getHintText(), isCharCountEnabled: self.showsCharCount, allowsBeyondLimit: self.allowsBeyondLimit, isRequired: self.isRequired)
-                    
+                        .aiNoticeView(isPresented: self.$showAINotice, icon: Image(fioriName: "fiori.ai"), description: "Created with AI. ", actionLabel: "Learn More", viewMoreAction: self.openURL)
+
                     Text("minHeight 50, maxHeight 200")
                         .italic()
                     KeyValueFormView(title: self.key3, text: self.$valueText3, placeholder: "Please enter something", errorMessage: self.getErrorMessage(), minTextEditorHeight: 50, maxTextEditorHeight: 200, hintText: self.getHintText(), allowsBeyondLimit: self.allowsBeyondLimit, isRequired: self.isRequired)
+                        .aiNoticeView(isPresented: self.$showAINotice, icon: Image(fioriName: "fiori.ai"), description: "AI Notice with icon, long long long long long long message. ", actionLabel: "View more link", viewMoreAction: self.openURL)
                     
                     Text("Disabled")
                     KeyValueFormView(title: "Disabled", text: self.isLoading ? self.$valueText3 : self.$disabledText, placeholder: "Disabled", controlState: .disabled, minTextEditorHeight: 50, maxTextEditorHeight: 200, isRequired: self.isRequired)
@@ -117,30 +120,15 @@ struct KeyValueFormViewExample: View {
         .environment(\.isLoading, self.isLoading)
         .sheet(isPresented: self.$isPresented, content: {
             VStack {
-                Toggle("Shows Hint Text", isOn: self.$showsHintText)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
-                Toggle("Shows Error Message", isOn: self.$showsErrorMessage)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
-                Toggle("Shows Char Count", isOn: self.$showsCharCount)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
-                Toggle("Allows Beyond Limit", isOn: self.$allowsBeyondLimit)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
-                Toggle("Hides Read-Only Hint", isOn: self.$hidesReadonlyHint)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
-                Toggle("Mandatory Field", isOn: self.$isRequired)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
-                Toggle("Show on List", isOn: self.$showList)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
-                Toggle("Show SkeletonLoading", isOn: self.$isLoading)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
+                OptionToggle("Shows Hint Text", isOn: self.$showsHintText)
+                OptionToggle("Shows Error Message", isOn: self.$showsErrorMessage)
+                OptionToggle("Shows Char Count", isOn: self.$showsCharCount)
+                OptionToggle("Allows Beyond Limit", isOn: self.$allowsBeyondLimit)
+                OptionToggle("Hides Read-Only Hint", isOn: self.$hidesReadonlyHint)
+                OptionToggle("Mandatory Field", isOn: self.$isRequired)
+                OptionToggle("Show on List", isOn: self.$showList)
+                OptionToggle("AI Notice", isOn: self.$showAINotice)
+                OptionToggle("Show SkeletonLoading", isOn: self.$isLoading)
                 Button("Dismiss Keyboard") {
                     hideKeyboard()
                 }
@@ -170,6 +158,13 @@ struct KeyValueFormViewExample: View {
     func getCharCountEnabled() -> Bool? {
         self.showsCharCount ? true : nil
     }
+
+    func openURL() {
+        #if canImport(UIKit)
+            guard let url = URL(string: "https://sap.com") else { return }
+            UIApplication.shared.open(url)
+        #endif
+    }
 }
 
 #if canImport(UIKit)
@@ -179,6 +174,21 @@ struct KeyValueFormViewExample: View {
         }
     }
 #endif
+
+private struct OptionToggle: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    init(_ title: String, isOn: Binding<Bool>) {
+        self.title = title
+        self._isOn = isOn
+    }
+
+    var body: some View {
+        Toggle(self.title, isOn: self.$isOn)
+            .padding(.horizontal, 16)
+    }
+}
 
 // #Preview {
 //    KeyValueFormViewExample()
