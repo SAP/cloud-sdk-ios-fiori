@@ -32,8 +32,7 @@ let package = Package(
         ),
         .target(
             name: "FioriCharts",
-            dependencies: ["FioriThemeManager"],
-            exclude: ["TestCases/SF_EnergyBenchmarking.csv"]
+            dependencies: ["FioriThemeManager"]
         ),
         .target(
             name: "FioriSwiftUICore",
