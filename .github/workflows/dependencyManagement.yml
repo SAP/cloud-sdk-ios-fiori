@@ -10,14 +10,14 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v7
     - name: Check Swift package dependencies
       uses: MarcoEidinger/swift-package-dependencies-check@1.1.0
       with:
         isMutating: true
     - name: Create Pull Request
       if: failure()
-      uses: peter-evans/create-pull-request@v3
+      uses: peter-evans/create-pull-request@v8
       with:
         commit-message: 'chore: update package dependencies'
         branch: updatePackageDepedencies
@@ -31,13 +31,13 @@ jobs:
     permissions:
       contents: read
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v7
     - name: Run dependency-check (experimental for Swift)
       run: |
         brew install dependency-check
         dependency-check --enableExperimental -o . -s .
     - name: Upload dependency-check report
-      uses: actions/upload-artifact@v1
+      uses: actions/upload-artifact@v7
       with:
         name: OWASP Dependency Check Report
         path: dependency-check-report.html
