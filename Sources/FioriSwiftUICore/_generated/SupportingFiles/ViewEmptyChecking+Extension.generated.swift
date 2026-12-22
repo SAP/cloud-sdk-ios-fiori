@@ -877,7 +877,8 @@ extension MediaImage: _ViewEmptyChecking {
 
 extension MenuSelection: _ViewEmptyChecking {
     public var isEmpty: Bool {
-        action.isEmpty
+        action.isEmpty &&
+            menuItems().isEmpty
     }
 }
 

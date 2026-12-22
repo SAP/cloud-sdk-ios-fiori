@@ -13,7 +13,7 @@ public extension Variable {
       */
 
     var swiftUITypeName: String {
-        if let backingSwiftUIComponent = backingSwiftUIComponent {
+        if let backingSwiftUIComponent {
             return backingSwiftUIComponent
         }
 
@@ -190,6 +190,10 @@ public extension Variable {
     
     var isConvertedToBinding: Bool {
         annotations["bindingProperty"] != nil || annotations["bindingPropertyOptional"] != nil
+    }
+    
+    var isViewArrayBuilder: Bool {
+        annotations.keys.contains("viewArrayBuilder")
     }
 
     var viewBuilderDecl: String {
