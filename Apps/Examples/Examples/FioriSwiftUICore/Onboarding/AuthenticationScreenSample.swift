@@ -19,6 +19,10 @@ struct AuthenticationExamples: View {
             {
                 Text("Basic Authentication")
             }
+
+            NavigationLink(destination: MultiUserAuthenticationExample()) {
+                Text("Multi-User Authentication")
+            }
             
             Button("Dynamic Authentication") {
                 self.showsDynamicAuth = true
@@ -28,6 +32,18 @@ struct AuthenticationExamples: View {
                 destination: PasscodePolicyAuthenticationExample(showsIllustratedMessage: self.showsIllustratedMessage))
             {
                 Text("Passcode Policy")
+            }
+
+            NavigationLink(destination: AuthenticationCapabilitiesExample()) {
+                Text("Authentication Environment Options")
+            }
+
+            NavigationLink(destination: BiometricAuthenticationExample()) {
+                Text("Biometric Authentication")
+            }
+
+            NavigationLink(destination: AuthenticationFlowExample()) {
+                Text("Auth Flow(pw:1234)")
             }
 
             NavigationLink(
@@ -49,7 +65,7 @@ struct AuthenticationExamples: View {
         }
         .navigationBarTitle("Authentication Examples", displayMode: .inline)
         .sheet(isPresented: self.$showsDynamicAuth) {
-            NavigationView {
+            NavigationStack {
                 DynamicAuthenticationExample(showsIllustratedMessage: self.showsIllustratedMessage)
             }
         }
@@ -96,6 +112,228 @@ struct BasicAuthenticationExample: View {
                            bannerTapped: nil,
                            alignment: nil,
                            messageType: self.messageType)
+    }
+}
+
+private struct DemoAuthenticationAccount: Identifiable {
+    let id: String
+    let name: String
+    let detail: String
+}
+
+struct MultiUserAuthenticationExample: View {
+    @State private var accounts = [
+        DemoAuthenticationAccount(id: "user-1", name: "Alex Morgan", detail: "alex.morgan@example.com"),
+        DemoAuthenticationAccount(id: "user-2", name: "Jamie Lee", detail: "jamie.lee@example.com"),
+        DemoAuthenticationAccount(id: "user-3", name: "Taylor Chen", detail: "Employee 1042")
+    ]
+    @State private var selectedUserID: String? = "user-1"
+    @State private var passcode = ""
+    @State private var errorMessage: String?
+    @State private var showsCustomAuthentication = false
+
+    var body: some View {
+        self.authentication(isCustomized: self.showsCustomAuthentication)
+            .navigationTitle("Multi-User Authentication")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle("Use custom Authentication", isOn: self.$showsCustomAuthentication)
+                    } label: {
+                        Label("Appearance", systemImage: "paintbrush")
+                    }
+                }
+            }
+    }
+
+    private func authentication(isCustomized: Bool) -> some View {
+        Authentication(
+            detailImage: {
+                if isCustomized {
+                    HStack(spacing: 12) {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.largeTitle)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("ACME")
+                                .font(.fiori(forTextStyle: .title2, weight: .bold))
+                            Text("SECURE ACCESS")
+                                .font(.caption)
+                        }
+                    }
+                    .foregroundStyle(Color.preferredColor(.tintColor))
+                    .padding(.vertical, 12)
+                } else {
+                    VStack(spacing: 8) {
+                        Spacer().frame(height: 12)
+                        Image("SAPLogo")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 54, height: 54)
+                    }
+                    .foregroundStyle(Color.preferredColor(.tintColor))
+                }
+            },
+            title: {
+                if isCustomized {
+                    Text("Sign in to ACME")
+                        .font(.fiori(forTextStyle: .title1, weight: .bold))
+                        .foregroundStyle(Color.preferredColor(.primaryLabel))
+                } else {
+                    Text("Welcome Back")
+                        .font(.fiori(forTextStyle: .title1, weight: .bold))
+                        .foregroundStyle(Color.preferredColor(.primaryLabel))
+                }
+            },
+            subtitle: {
+                if isCustomized {
+                    Text("Enter the passcode for your selected account.")
+                        .font(.fiori(forTextStyle: .body))
+                        .foregroundStyle(Color.preferredColor(.secondaryLabel))
+                        .multilineTextAlignment(.center)
+                }
+            },
+            authInput: {
+                if isCustomized {
+                    TextFieldFormView(title: "Passcode",
+                                      text: self.$passcode,
+                                      isSecureEnabled: true,
+                                      placeholder: "Enter your passcode")
+                        .textFieldFormViewStyle(AuthTextFieldStyle())
+                } else {
+                    TextFieldFormView(title: "",
+                                      text: self.$passcode,
+                                      isSecureEnabled: true,
+                                      placeholder: "Passcode")
+                        .textFieldFormViewStyle(AuthTextFieldStyle())
+                }
+            },
+            signInAction: {
+                if isCustomized {
+                    FioriButton { _ in
+                        Label("Unlock", systemImage: "lock.fill")
+                    }
+                } else {
+                    FioriButton { _ in Text("Sign In") }
+                }
+            },
+            isDisabled: self.selectedUserID == nil || self.passcode.isEmpty,
+            didSignIn: {
+                print("Signing in user: \(self.selectedUserID ?? "none")")
+                self.errorMessage = "Incorrect passcode. Please try again."
+            }
+        )
+        .onChange(of: self.passcode) { _, _ in
+            self.errorMessage = nil
+        }
+        .authenticationStyle(self.makeMultiUserAuthenticationStyle(isCustomized: isCustomized))
+    }
+
+    private func makeMultiUserAuthenticationStyle(isCustomized: Bool) -> MultiUserAuthenticationStyle<DemoAuthenticationAccount, DemoAuthenticationAccountPickerRow> {
+        let style = MultiUserAuthenticationStyle(
+            accounts: self.accounts,
+            selectedUserID: self.$selectedUserID,
+            userName: \.name,
+            userInfo: \.detail,
+            searchFilter: { account, query in
+                account.name.localizedCaseInsensitiveContains(query)
+                    || account.detail.localizedCaseInsensitiveContains(query)
+            },
+            onAddUser: self.addUser,
+            onForgotPasscode: { print("Start passcode reset flow") },
+            errorMessageBinding: self.$errorMessage
+        ) { account in
+            DemoAuthenticationAccountPickerRow(account: account)
+        }
+
+        guard isCustomized else { return style }
+
+        return style
+            .withAccountProfileContent { account in
+                DemoCustomAuthenticationAccountProfile(account: account)
+            }
+            .withSwitchUserActionContent { openPicker in
+                Button(action: openPicker) {
+                    Label("Choose another account", systemImage: "person.2")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .withForgotPasscodeActionContent { resetPasscode in
+                Button("Reset passcode", action: resetPasscode)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.preferredColor(.tintColor))
+            }
+            .withErrorMessageContent { message in
+                Label(message, systemImage: "exclamationmark.circle.fill")
+                    .font(.fiori(forTextStyle: .footnote))
+                    .foregroundStyle(Color.preferredColor(.negativeLabel))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .withAddUserActionContent { addUser in
+                Button(action: addUser) {
+                    Label("Add account", systemImage: "person.badge.plus")
+                }
+            }
+            .withSignInButtonStyle(FioriSecondaryButtonStyle(colorStyle: .tint, maxWidth: .infinity, minHeight: 44))
+    }
+
+    private func addUser() {
+        let newAccount = DemoAuthenticationAccount(
+            id: UUID().uuidString,
+            name: "New User \(self.accounts.count + 1)",
+            detail: "new.user@example.com"
+        )
+        self.accounts.append(newAccount)
+        self.selectedUserID = newAccount.id
+    }
+}
+
+private struct DemoAuthenticationAccountPickerRow: View {
+    let account: DemoAuthenticationAccount
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "person.crop.circle.fill")
+                .font(.title2)
+                .foregroundStyle(Color.preferredColor(.tertiaryLabel))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(self.account.name)
+                    .font(.fiori(forTextStyle: .headline))
+                Text(self.account.detail)
+                    .font(.fiori(forTextStyle: .subheadline))
+                    .foregroundStyle(Color.preferredColor(.secondaryLabel))
+            }
+        }
+    }
+}
+
+private struct DemoCustomAuthenticationAccountProfile: View {
+    let account: DemoAuthenticationAccount
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(self.initials)
+                .font(.fiori(fixedSize: 40, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 104, height: 104)
+                .background(Color.preferredColor(.tintColor), in: Circle())
+
+            Text(self.account.name)
+                .font(.fiori(forTextStyle: .title2, weight: .bold))
+                .foregroundStyle(Color.preferredColor(.primaryLabel))
+
+            Text(self.account.detail)
+                .font(.fiori(forTextStyle: .footnote))
+                .foregroundStyle(Color.preferredColor(.secondaryLabel))
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var initials: String {
+        String(self.account.name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first))
     }
 }
 
@@ -274,6 +512,63 @@ struct PasscodePolicyAuthenticationExample: View {
         }
         .authenticationStyle(PasscodePolicyAuthenticationStyle(passcode: self.$passcode, policy: self.policy))
         .navigationBarTitle("Passcode Policy", displayMode: .inline)
+    }
+}
+
+// MARK: - Authentication environment options
+
+/// The example application provides failed-attempt results through EnvironmentValues.
+struct AuthenticationCapabilitiesExample: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var passcode = ""
+    @State private var attemptsRemaining = 3
+    @State private var errorMessage: String?
+    @State private var showsSkipPasscode = true
+
+    private let policy = FioriPasscodePolicy(minLength: 4, isDigitsOnly: true)
+
+    var body: some View {
+        Authentication(
+            title: { Text("Sign In with Passcode") },
+            subtitle: { Text("Enter your four-digit passcode.") },
+            isDisabled: !self.policy.validate(passcode: self.passcode)
+        ) {
+            self.rejectPasscodeForDemo()
+        }
+        .authenticationStyle(PasscodePolicyAuthenticationStyle(passcode: self.$passcode, policy: self.policy))
+        .authenticationRetryLimit(3)
+        .authenticationAttemptsRemaining(self.attemptsRemaining)
+        .authenticationErrorMessage(self.errorMessage)
+        .authenticationNoPasscodeRequired(self.showsSkipPasscode) { self.dismiss() }
+        .authenticationIsLocalizingDigitsToLatin()
+        .onChange(of: self.passcode) { _, _ in
+            if self.attemptsRemaining > 0 {
+                self.errorMessage = nil
+            }
+        }
+        .navigationBarTitle("Authentication Environment", displayMode: .inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Toggle("Show Skip Passcode", isOn: self.$showsSkipPasscode)
+                } label: {
+                    Label("Example Options", systemImage: "slider.horizontal.3")
+                }
+            }
+        }
+    }
+
+    private func rejectPasscodeForDemo() {
+        guard self.attemptsRemaining > 0 else { return }
+        self.attemptsRemaining -= 1
+        self.errorMessage = "The passcode was not accepted."
+    }
+}
+
+/// Opens the biometric enablement page directly, using the same application flow as the full example.
+struct BiometricAuthenticationExample: View {
+    var body: some View {
+        AuthenticationFlowExample(startsWithBiometricEnablement: true)
     }
 }
 

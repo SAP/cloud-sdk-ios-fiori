@@ -170,6 +170,7 @@
 		A65036942CC6365C0093086A /* LoadingIndicatorExample.swift in Sources */ = {isa = PBXBuildFile; fileRef = A65036932CC6365C0093086A /* LoadingIndicatorExample.swift */; };
 		A65FB3BF2DE464A000930093 /* CurrencyInputExample.swift in Sources */ = {isa = PBXBuildFile; fileRef = A65FB3BE2DE464A000930093 /* CurrencyInputExample.swift */; };
 		A6DFDE582D9BE0B300666A51 /* AuthenticationScreenSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6DFDE572D9BE0B300666A51 /* AuthenticationScreenSample.swift */; };
+		F71A10012F00000100000001 /* AuthenticationFlowExample.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71A10002F00000100000001 /* AuthenticationFlowExample.swift */; };
 		A6F6E9F82EA8B40E009F85BD /* SemanticMessageExample.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F6E9F72EA8B40E009F85BD /* SemanticMessageExample.swift */; };
 		AB988B102631270300483D87 /* DataTableExample.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB988B0F2631270300483D87 /* DataTableExample.swift */; };
 		B100639329C0624D00AF0CA2 /* StepProgressIndicatorExample.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100639229C0624D00AF0CA2 /* StepProgressIndicatorExample.swift */; };
@@ -462,6 +463,7 @@
 		A65036932CC6365C0093086A /* LoadingIndicatorExample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingIndicatorExample.swift; sourceTree = "<group>"; };
 		A65FB3BE2DE464A000930093 /* CurrencyInputExample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrencyInputExample.swift; sourceTree = "<group>"; };
 		A6DFDE572D9BE0B300666A51 /* AuthenticationScreenSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticationScreenSample.swift; sourceTree = "<group>"; };
+		F71A10002F00000100000001 /* AuthenticationFlowExample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticationFlowExample.swift; sourceTree = "<group>"; };
 		A6F6E9F72EA8B40E009F85BD /* SemanticMessageExample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticMessageExample.swift; sourceTree = "<group>"; };
 		AB988B0F2631270300483D87 /* DataTableExample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataTableExample.swift; sourceTree = "<group>"; };
 		B100639229C0624D00AF0CA2 /* StepProgressIndicatorExample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepProgressIndicatorExample.swift; sourceTree = "<group>"; };
@@ -1171,6 +1173,7 @@
 				9996CCFD262EB4E7001B99AE /* EULAText.html */,
 				99942D562616980A001912C5 /* OnboardingExamples.swift */,
 				A6DFDE572D9BE0B300666A51 /* AuthenticationScreenSample.swift */,
+				F71A10002F00000100000001 /* AuthenticationFlowExample.swift */,
 				9996CCFE262EB4E7001B99AE /* EULAViewSample.swift */,
 				99942D58261698FC001912C5 /* InfoViewSample.swift */,
 				B80DA9C42612A54E00C0B2E9 /* ActivationScreenSample.swift */,
@@ -1614,6 +1617,7 @@
 				6D6E866F2C539CDE00EDB6F4 /* InPlaceLoadingFlexibleButtonExample.swift in Sources */,
 				B1F384322C815A540090A858 /* AvatarStackExample.swift in Sources */,
 				A6DFDE582D9BE0B300666A51 /* AuthenticationScreenSample.swift in Sources */,
+				F71A10012F00000100000001 /* AuthenticationFlowExample.swift in Sources */,
 				B1BCB6E12C2EB362008AC070 /* ProfileHeaderStaticExample.swift in Sources */,
 				6439F5142CEE892200EF1B42 /* ProcessingIndicatorExample.swift in Sources */,
 				C1C764882A818BEC00BCB0F7 /* SortFilterExample.swift in Sources */,
