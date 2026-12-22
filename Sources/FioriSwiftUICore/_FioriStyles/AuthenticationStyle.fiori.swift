@@ -6,9 +6,12 @@ import SwiftUI
 
 // Base Layout style
 public struct AuthenticationBaseStyle: AuthenticationStyle {
+    @Environment(\.self) private var authenticationEnvironment
+    @State private var errorMessageShakeCount = 0
+
     public func makeBody(_ configuration: AuthenticationConfiguration) -> some View {
-        // Add default layout here
-        GeometryReader { proxy in
+        let message = self.authenticationEnvironment.authenticationMessage()
+        return GeometryReader { proxy in
             let availableHeight = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
             let availableWidth = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
             List {
@@ -26,19 +29,39 @@ public struct AuthenticationBaseStyle: AuthenticationStyle {
                         
                     configuration.authInput
                         .padding(.top, AuthenticationElement.authInput(availableHeight).topPadding)
+
+                    if let message {
+                        Text(message)
+                            .font(.fiori(forTextStyle: .footnote))
+                            .foregroundStyle(Color.preferredColor(.secondaryLabel))
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 8)
+                            .modifier(AuthenticationErrorShakeEffect(animatableData: self.authenticationEnvironment.accessibilityReduceMotion ? 0 : CGFloat(self.errorMessageShakeCount)))
+                            .animation(self.authenticationEnvironment.accessibilityReduceMotion ? nil : .linear(duration: 0.45), value: self.errorMessageShakeCount)
+                    }
                     
                     configuration.signInAction
                         .padding(.top, AuthenticationElement.applyAction(availableHeight).topPadding)
                         .fioriButtonStyle(FioriPrimaryButtonStyle(.infinity))
                         .onSimultaneousTapGesture {
+                            guard !configuration.isDisabled, !self.authenticationEnvironment.authenticationRetriesExhausted else { return }
+                            if self.authenticationEnvironment.authenticationErrorMessage?.isEmpty == false {
+                                self.errorMessageShakeCount += 1
+                            }
                             configuration.didSignIn?()
                         }
-                        .disabled(configuration.isDisabled)
+                        .disabled(configuration.isDisabled || self.authenticationEnvironment.authenticationRetriesExhausted)
                 }
                 .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .padding([.leading, .trailing], AuthenticationElement.bothLeftAndRightSamePadding(availableWidth))
+        }
+        .modifier(AuthenticationSkipPasscodeFooterModifier())
+        .onChange(of: message) { _, newValue in
+            if newValue != nil, self.authenticationEnvironment.authenticationErrorMessage?.isEmpty == false {
+                self.errorMessageShakeCount += 1
+            }
         }
     }
 }
@@ -229,6 +252,7 @@ public struct PasscodePolicyAuthenticationStyle: AuthenticationStyle {
 struct PasscodePolicyInputStyle: AuthInputStyle {
     @Binding var passcode: String
     let policy: FioriPasscodePolicy
+    @Environment(\.authenticationIsLocalizingDigitsToLatin) private var localizesDigits
     @FocusState private var passcodeFocused: Bool
 
     func makeBody(_ configuration: AuthInputConfiguration) -> some View {
@@ -262,6 +286,13 @@ struct PasscodePolicyInputStyle: AuthInputStyle {
                 }
             }
         }
+        .onChange(of: self.passcode) { _, newValue in
+            guard self.localizesDigits else { return }
+            let normalizedPasscode = authenticationLatinDigits(newValue)
+            if normalizedPasscode != newValue {
+                self.passcode = normalizedPasscode
+            }
+        }
     }
 }
 
@@ -270,6 +301,7 @@ struct PasscodePolicyInputStyle: AuthInputStyle {
 /// Style for authentication Text fields
 /// Provides a standard layout for username and password Text fields
 public struct AuthTextFieldStyle: TextFieldFormViewStyle {
+    @Environment(\.authenticationIsLocalizingDigitsToLatin) private var localizesDigits
     @FocusState private var isFocused: Bool
     @State private var isEditing: Bool = false
     @State private var isSecure: Bool = false
@@ -354,6 +386,13 @@ public struct AuthTextFieldStyle: TextFieldFormViewStyle {
             .accessibilityElement(children: .combine)
             .setCustomAction(self.showsActionButton(configuration), configuration: configuration, isFocused: self.$isFocused, isEditing: self.$isEditing, actionIconAccessibilityLabel: self.getActionAccessibilityLabel(configuration))
             .setGestureOnTextFieldView(self.$isFocused, isEditing: self.$isEditing)
+            .onChange(of: configuration.text) { _, newValue in
+                guard self.localizesDigits, configuration.isSecureEnabled == true else { return }
+                let normalized = authenticationLatinDigits(newValue)
+                if normalized != newValue {
+                    configuration.text = normalized
+                }
+            }
     }
     
     func isDisabled(_ configuration: TextFieldFormViewConfiguration) -> Bool {
