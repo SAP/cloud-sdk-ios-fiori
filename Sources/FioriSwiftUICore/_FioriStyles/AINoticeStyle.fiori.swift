@@ -14,33 +14,44 @@ public struct AINoticeBaseStyle: AINoticeStyle {
                 Image(fioriName: "fiori.ai")
                     .foregroundStyle(Color.preferredColor(self.isEnabled ? .tertiaryLabel : .quaternaryLabel))
                     .font(.fiori(forTextStyle: .footnote))
+                    .accessibilityHidden(true)
             } else {
                 configuration.icon
             }
             self.getMessage(configuration)
-                .ifApply(configuration.viewMoreAction != nil && self.isEnabled) {
-                    $0.onTapGesture {
-                        configuration.viewMoreAction?()
-                    }
-                }
+            if self.hasAction(configuration) {
+                self.getActionLabel(configuration)
+            }
             Spacer()
         }
     }
-    
+
+    private func hasAction(_ configuration: AINoticeConfiguration) -> Bool {
+        configuration.actionLabel != nil && configuration.viewMoreAction != nil && self.isEnabled
+    }
+
+    @ViewBuilder
     func getMessage(_ configuration: AINoticeConfiguration) -> some View {
         let message = configuration.description ?? AttributedString(NSLocalizedString("Suggested by AI. Verify before use. ", tableName: "FioriSwiftUICore", bundle: Bundle.accessor, comment: "Suggested by AI. Verify before use. "))
-        if configuration.actionLabel != nil, self.isEnabled {
-            return Text(message)
-                .font(.fiori(forTextStyle: .footnote))
-                .foregroundStyle(Color.preferredColor(self.isEnabled ? .tertiaryLabel : .quaternaryLabel))
-                + Text(configuration.actionLabel ?? "")
+        Text(message)
+            .font(.fiori(forTextStyle: .footnote))
+            .foregroundStyle(Color.preferredColor(self.isEnabled ? .tertiaryLabel : .quaternaryLabel))
+    }
+
+    @ViewBuilder
+    func getActionLabel(_ configuration: AINoticeConfiguration) -> some View {
+        let actionLabel = configuration.actionLabel ?? AttributedString()
+        Button {
+            configuration.viewMoreAction?()
+        } label: {
+            Text(actionLabel)
                 .font(.fiori(forTextStyle: .footnote, weight: .semibold))
                 .foregroundStyle(Color.preferredColor(self.isEnabled ? .tintColor : .quaternaryLabel))
-        } else {
-            return Text(message)
-                .font(.fiori(forTextStyle: .footnote))
-                .foregroundStyle(Color.preferredColor(self.isEnabled ? .tertiaryLabel : .quaternaryLabel))
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(actionLabel))
+        .accessibilityAddTraits(.isButton)
     }
 }
 
