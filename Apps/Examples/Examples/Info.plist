@@ -39,6 +39,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Our application needs permission to access camera for document scanning.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to try biometric sign-in in the authentication examples.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Location is captured with attachments for geo-tagging.</string>
 	<key>NSMicrophoneUsageDescription</key>
