@@ -248,6 +248,7 @@ public extension View {
     {
         self.modifier(BannerMessageModifier(icon: icon(),
                                             title: Text(title),
+                                            titleString: String(title.characters),
                                             isPresented: isPresented,
                                             pushContentDown: pushContentDown,
                                             bannerTapped: bannerTapped,
@@ -281,6 +282,7 @@ public extension View {
     {
         self.modifier(BannerMessageModifier(icon: icon(),
                                             title: Text(title),
+                                            titleString: title,
                                             isPresented: isPresented,
                                             pushContentDown: pushContentDown,
                                             bannerTapped: bannerTapped,
@@ -385,6 +387,7 @@ public extension View {
 struct BannerMessageModifier: ViewModifier {
     let icon: (any View)?
     var title: (any View)?
+    var titleString: String?
     @Binding var isPresented: Bool
     @Binding var pushContentDown: Bool
     var bannerTapped: (() -> Void)?
@@ -408,9 +411,10 @@ struct BannerMessageModifier: ViewModifier {
     @Environment(\.isBannerMessagePersistent) var isBannerMessagePersistent
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     
-    init(icon: (any View)? = nil, title: (any View)? = nil, isPresented: Binding<Bool>, pushContentDown: Binding<Bool>, bannerTapped: (() -> Void)? = nil, viewDetailAction: ((UUID) -> Void)? = nil, alignment: HorizontalAlignment, hideSeparator: Bool, hidesCloseAction: Bool = false, messageType: BannerMultiMessageType, turnOnSectionHeader: Bool, showDetailLink: Bool, bannerMultiMessages: Binding<[BannerMessageListModel]>) {
+    init(icon: (any View)? = nil, title: (any View)? = nil, titleString: String? = nil, isPresented: Binding<Bool>, pushContentDown: Binding<Bool>, bannerTapped: (() -> Void)? = nil, viewDetailAction: ((UUID) -> Void)? = nil, alignment: HorizontalAlignment, hideSeparator: Bool, hidesCloseAction: Bool = false, messageType: BannerMultiMessageType, turnOnSectionHeader: Bool, showDetailLink: Bool, bannerMultiMessages: Binding<[BannerMessageListModel]>) {
         self.icon = icon
         self.title = title
+        self.titleString = titleString
         _isPresented = isPresented
         _pushContentDown = pushContentDown
         self.bannerTapped = bannerTapped
@@ -489,6 +493,33 @@ struct BannerMessageModifier: ViewModifier {
             key = "offline"
         }
         return NSLocalizedString(key + (count > 1 ? "s" : ""), tableName: "FioriSwiftUICore", bundle: Bundle.accessor, comment: "")
+    }
+
+    func postAccessibilityAnnouncementIfNeeded() {
+        guard UIAccessibility.isVoiceOverRunning, let titleString else { return }
+
+        var messageText = titleString
+        if messageText.isEmpty, !self.bannerMultiMessages.isEmpty {
+            let summaryAttr = self.calculateMessageSummary()
+            messageText = String(summaryAttr.characters)
+        }
+        
+        let typeDescription = self.messageDesc(type: self.messageType, count: 1)
+        let announcement: String
+        if !messageText.isEmpty {
+            if messageText.localizedCaseInsensitiveContains(typeDescription) {
+                announcement = messageText
+            } else {
+                announcement = "\(typeDescription.capitalized): \(messageText)"
+            }
+        } else {
+            announcement = "\(typeDescription.capitalized)"
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            UIAccessibility.post(notification: .announcement, argument: announcement)
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
     }
     
     @ViewBuilder var defaultIcon: some View {
@@ -574,6 +605,16 @@ struct BannerMessageModifier: ViewModifier {
             }
             .focused(self.$focusState)
             .animation(.easeInOut, value: self.isPresented)
+            .onChange(of: self.isPresented) { _, newValue in
+                if newValue {
+                    self.postAccessibilityAnnouncementIfNeeded()
+                }
+            }
+            .onAppear {
+                if self.isPresented {
+                    self.postAccessibilityAnnouncementIfNeeded()
+                }
+            }
         } else {
             // If pushContentDown is false, we use the OVERLAY layout.
             VStack(spacing: 0) {
@@ -599,6 +640,7 @@ struct BannerMessageModifier: ViewModifier {
             .onChange(of: self.isPresented) { _, newValue in
                 if newValue {
                     self.isBannerVisible = true
+                    self.postAccessibilityAnnouncementIfNeeded()
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         if !self.isPresented {
@@ -609,6 +651,9 @@ struct BannerMessageModifier: ViewModifier {
             }
             .onAppear {
                 self.isBannerVisible = self.isPresented
+                if self.isPresented {
+                    self.postAccessibilityAnnouncementIfNeeded()
+                }
             }
         }
     }
