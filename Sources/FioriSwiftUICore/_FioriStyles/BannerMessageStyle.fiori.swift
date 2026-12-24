@@ -496,9 +496,9 @@ struct BannerMessageModifier: ViewModifier {
     }
 
     func postAccessibilityAnnouncementIfNeeded() {
-        guard UIAccessibility.isVoiceOverRunning, let titleString else { return }
+        guard UIAccessibility.isVoiceOverRunning else { return }
 
-        var messageText = titleString
+        var messageText = self.titleString ?? ""
         if messageText.isEmpty, !self.bannerMultiMessages.isEmpty {
             let summaryAttr = self.calculateMessageSummary()
             messageText = String(summaryAttr.characters)
@@ -517,6 +517,7 @@ struct BannerMessageModifier: ViewModifier {
         }
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard self.isPresented, UIAccessibility.isVoiceOverRunning else { return }
             UIAccessibility.post(notification: .announcement, argument: announcement)
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
