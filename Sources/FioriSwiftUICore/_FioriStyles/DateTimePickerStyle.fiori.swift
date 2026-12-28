@@ -27,7 +27,7 @@ public struct DateTimePickerBaseStyle: DateTimePickerStyle {
                         }
                     }
                     .animation(nil, value: configuration.pickerVisible)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .frame(maxWidth: .infinity, maxHeight: configuration.pickerVisible ? .infinity : nil, alignment: .top)
                     .padding(.top, 8)
 
                     if configuration.pickerVisible, !self.isLoading {
