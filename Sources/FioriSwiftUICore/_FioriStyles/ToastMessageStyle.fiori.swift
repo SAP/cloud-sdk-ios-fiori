@@ -26,14 +26,114 @@ public struct ToastMessageBaseStyle: ToastMessageStyle {
             configuration.icon
             configuration.title
         }
-        .onAppear(perform: {
-            if UIAccessibility.isVoiceOverRunning, configuration.accessibilityMessage != nil {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                    UIAccessibility.post(notification: .announcement, argument: configuration.accessibilityMessage)
-                }
+        .onAppear {
+            guard UIAccessibility.isVoiceOverRunning,
+                  let message = configuration.accessibilityMessage,
+                  !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                announceToastMessage(message, completion: configuration.onAnnouncementFinished)
             }
-        })
+        }
     }
+}
+
+@MainActor
+private final class ToastMessageAnnouncementObserver {
+    static let shared = ToastMessageAnnouncementObserver()
+
+    private struct Request {
+        let id = UUID()
+        let message: String
+        let completion: ((Bool) -> Void)?
+    }
+
+    private var token: NSObjectProtocol?
+    private var requests: [Request] = []
+    private var timeout: DispatchWorkItem?
+    private var isBusy = false
+    private var timedOutMessages: Set<String> = []
+
+    private init() {
+        self.token = NotificationCenter.default.addObserver(
+            forName: UIAccessibility.announcementDidFinishNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let message = notification.userInfo?[UIAccessibility.announcementStringValueUserInfoKey] as? String,
+                  let success = notification.userInfo?[UIAccessibility.announcementWasSuccessfulUserInfoKey] as? Bool
+            else { return }
+            MainActor.assumeIsolated {
+                self?.finish(message: message, success: success)
+            }
+        }
+    }
+
+    func announce(_ message: String, completion: ((Bool) -> Void)?) {
+        guard !self.timedOutMessages.contains(message) else {
+            completion?(false)
+            return
+        }
+        // Include requests without callbacks: they also produce finish events.
+        self.requests.append(Request(message: message, completion: completion))
+        if !self.isBusy {
+            self.isBusy = true
+            self.announceNext()
+        }
+    }
+
+    private func announceNext() {
+        guard self.timeout == nil else { return }
+        guard UIAccessibility.isVoiceOverRunning else {
+            self.cancel()
+            return
+        }
+        while let request = self.requests.first, self.timedOutMessages.contains(request.message) {
+            self.requests.removeFirst().completion?(false)
+        }
+        guard let request = self.requests.first else {
+            self.isBusy = false
+            return
+        }
+        let requestID = request.id
+        let message = request.message
+        let timeout = DispatchWorkItem { [weak self] in
+            guard let self, self.requests.first?.id == requestID else { return }
+            self.timedOutMessages.insert(message)
+            self.cancel()
+        }
+        self.timeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: timeout)
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
+    private func finish(message: String, success: Bool) {
+        if self.timedOutMessages.remove(message) != nil { return }
+        guard self.timeout != nil, self.requests.first?.message == message else { return }
+        self.timeout?.cancel()
+        self.timeout = nil
+        let completion = self.requests.removeFirst().completion
+        completion?(success)
+        DispatchQueue.main.async { [weak self] in self?.announceNext() }
+    }
+
+    private func cancel() {
+        self.timeout?.cancel()
+        self.timeout = nil
+        let cancelled = self.requests
+        self.requests.removeAll()
+        self.isBusy = false
+        for request in cancelled {
+            request.completion?(false)
+        }
+    }
+}
+
+@MainActor
+private func announceToastMessage(_ message: String, completion: ((Bool) -> Void)?) {
+    guard UIAccessibility.isVoiceOverRunning else { return }
+    ToastMessageAnnouncementObserver.shared.announce(message, completion: completion)
 }
 
 private func getPositionOffset(position: ToastMessagePosition, spacing: CGFloat, viewSize: CGSize, parentViewSize: CGSize) -> CGPoint {
@@ -166,6 +266,7 @@ public extension View {
     ///   - borderColorIC: The color of the border surrounding the toast message when Increase Contrast is enabled. The default value is `Color.preferredColor(.tertiaryLabel)`.
     ///   - shadow: A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
     ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
+    ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
                       @ViewBuilder icon: () -> any View = { EmptyView() },
@@ -180,7 +281,8 @@ public extension View {
                       borderWidthIC: CGFloat = 1,
                       borderColorIC: Color = Color.preferredColor(.tertiaryLabel),
                       shadow: FioriShadowStyle? = FioriShadowStyle.level3,
-                      accessibilityMessage: String? = nil) -> some View
+                      accessibilityMessage: String? = nil,
+                      onAnnouncementFinished: ((Bool) -> Void)? = nil) -> some View
     {
         self.modifier(ToastMessageModifier(icon: icon(),
                                            title: Text(title),
@@ -195,6 +297,7 @@ public extension View {
                                            borderColorIC: borderColorIC,
                                            shadow: shadow,
                                            accessibilityMessage: accessibilityMessage,
+                                           onAnnouncementFinished: onAnnouncementFinished,
                                            isPresented: isPresented))
     }
 
@@ -208,6 +311,7 @@ public extension View {
     ///   - spacing: The amount of spacing to put in between the toast message and the frame of its parent view. This only applies to the `.above` and `.below` positions, and negative values are converted to `0`. The default value is `0`.
     ///   - style: A `ToastMessageStyle` object to apply to the toast message. This is equivalent to adding a `.toastMessageStyle(style)` modifier to a standalone ToastMessage component.
     ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
+    ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
                       @ViewBuilder icon: () -> any View = { EmptyView() },
@@ -216,7 +320,8 @@ public extension View {
                       position: ToastMessagePosition = .center,
                       spacing: CGFloat = 0,
                       style: some ToastMessageStyle = ToastMessageRoundedBorderStyle(),
-                      accessibilityMessage: String? = nil) -> some View
+                      accessibilityMessage: String? = nil,
+                      onAnnouncementFinished: ((Bool) -> Void)? = nil) -> some View
     {
         self.modifier(ToastMessageCustomStyleModifier(icon: icon(),
                                                       title: Text(title),
@@ -225,6 +330,7 @@ public extension View {
                                                       spacing: spacing,
                                                       style: style,
                                                       accessibilityMessage: accessibilityMessage,
+                                                      onAnnouncementFinished: onAnnouncementFinished,
                                                       isPresented: isPresented))
     }
     
@@ -244,6 +350,7 @@ public extension View {
     ///   - borderColorIC: The color of the border surrounding the toast message when Increase Contrast is enabled. The default value is `Color.preferredColor(.tertiaryLabel)`.
     ///   - shadow: A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
     ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
+    ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
                       @ViewBuilder icon: () -> any View = { EmptyView() },
@@ -258,7 +365,8 @@ public extension View {
                       borderWidthIC: CGFloat = 1,
                       borderColorIC: Color = Color.preferredColor(.tertiaryLabel),
                       shadow: FioriShadowStyle? = FioriShadowStyle.level3,
-                      accessibilityMessage: String? = nil) -> some View
+                      accessibilityMessage: String? = nil,
+                      onAnnouncementFinished: ((Bool) -> Void)? = nil) -> some View
     {
         self.modifier(ToastMessageModifier(icon: icon(),
                                            title: Text(title),
@@ -273,6 +381,7 @@ public extension View {
                                            borderColorIC: borderColorIC,
                                            shadow: shadow,
                                            accessibilityMessage: accessibilityMessage,
+                                           onAnnouncementFinished: onAnnouncementFinished,
                                            isPresented: isPresented))
     }
     
@@ -286,6 +395,7 @@ public extension View {
     ///   - spacing: The amount of spacing to put in between the toast message and the frame of its parent view. This only applies to the `.above` and `.below` positions, and negative values are converted to `0`. The default value is `0`.
     ///   - style: A `ToastMessageStyle` object to apply to the toast message. This is equivalent to adding a `.toastMessageStyle(style)` modifier to a standalone ToastMessage component.
     ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
+    ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
                       @ViewBuilder icon: () -> any View = { EmptyView() },
@@ -294,7 +404,8 @@ public extension View {
                       position: ToastMessagePosition = .center,
                       spacing: CGFloat = 0,
                       style: some ToastMessageStyle = ToastMessageRoundedBorderStyle(),
-                      accessibilityMessage: String? = nil) -> some View
+                      accessibilityMessage: String? = nil,
+                      onAnnouncementFinished: ((Bool) -> Void)? = nil) -> some View
     {
         self.modifier(ToastMessageCustomStyleModifier(icon: icon(),
                                                       title: Text(title),
@@ -303,6 +414,7 @@ public extension View {
                                                       spacing: spacing,
                                                       style: style,
                                                       accessibilityMessage: accessibilityMessage,
+                                                      onAnnouncementFinished: onAnnouncementFinished,
                                                       isPresented: isPresented))
     }
     
@@ -322,6 +434,7 @@ public extension View {
     ///   - borderColorIC: The color of the border surrounding the toast message when Increase Contrast is enabled. The default value is `Color.preferredColor(.tertiaryLabel)`.
     ///   - shadow: A shadow to render underneath the view. The default value is `FioriShadowStyle.level3`.
     ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
+    ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
                       @ViewBuilder icon: () -> any View = { EmptyView() },
@@ -336,7 +449,8 @@ public extension View {
                       borderWidthIC: CGFloat = 1,
                       borderColorIC: Color = Color.preferredColor(.tertiaryLabel),
                       shadow: FioriShadowStyle? = FioriShadowStyle.level3,
-                      accessibilityMessage: String? = nil) -> some View
+                      accessibilityMessage: String? = nil,
+                      onAnnouncementFinished: ((Bool) -> Void)? = nil) -> some View
     {
         self.modifier(ToastMessageModifier(icon: icon(),
                                            title: title(),
@@ -351,6 +465,7 @@ public extension View {
                                            borderColorIC: borderColorIC,
                                            shadow: shadow,
                                            accessibilityMessage: accessibilityMessage,
+                                           onAnnouncementFinished: onAnnouncementFinished,
                                            isPresented: isPresented))
     }
     
@@ -364,6 +479,7 @@ public extension View {
     ///   - spacing: The amount of spacing to put in between the toast message and the frame of its parent view. This only applies to the `.above` and `.below` positions, and negative values are converted to `0`. The default value is `0`.
     ///   - style: A `ToastMessageStyle` object to apply to the toast message. This is equivalent to adding a `.toastMessageStyle(style)` modifier to a standalone ToastMessage component.
     ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
+    ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
                       @ViewBuilder icon: () -> any View = { EmptyView() },
@@ -372,7 +488,8 @@ public extension View {
                       position: ToastMessagePosition = .center,
                       spacing: CGFloat = 0,
                       style: some ToastMessageStyle = ToastMessageRoundedBorderStyle(),
-                      accessibilityMessage: String? = nil) -> some View
+                      accessibilityMessage: String? = nil,
+                      onAnnouncementFinished: ((Bool) -> Void)? = nil) -> some View
     {
         self.modifier(ToastMessageCustomStyleModifier(icon: icon(),
                                                       title: title(),
@@ -381,6 +498,7 @@ public extension View {
                                                       spacing: spacing,
                                                       style: style,
                                                       accessibilityMessage: accessibilityMessage,
+                                                      onAnnouncementFinished: onAnnouncementFinished,
                                                       isPresented: isPresented))
     }
     
@@ -411,6 +529,7 @@ public extension View {
     ///   - verticalPosition: The vertical position of the toast message's origin, defined as an offset from the top edge of the view that the modifier was applied to. A value of `0` places the toast message at the top of the parent view, a value of `1` places it at the bottom, and a value of `0.5` places it in the center. A negative value shifts it above the parent view.
     ///   - style: A `ToastMessageStyle` object to apply to the toast message. This is equivalent to adding a `.toastMessageStyle(style)` modifier to a standalone ToastMessage component.
     ///   - accessibilityMessage: A message communicating the toast message's content to be read by voiceover when the component appears.
+    ///   - onAnnouncementFinished: Called on the main thread with the VoiceOver announcement result.
     /// - Returns: A new `View` with the toast message.
     func toastMessage(isPresented: Binding<Bool>,
                       @ViewBuilder icon: () -> any View = { EmptyView() },
@@ -418,7 +537,8 @@ public extension View {
                       duration: Double = 1,
                       verticalPosition: CGFloat,
                       style: some ToastMessageStyle = ToastMessageRoundedBorderStyle(),
-                      accessibilityMessage: String? = nil) -> some View
+                      accessibilityMessage: String? = nil,
+                      onAnnouncementFinished: ((Bool) -> Void)? = nil) -> some View
     {
         self.modifier(ToastMessageCustomVerticalPositionModifier(icon: icon(),
                                                                  title: title(),
@@ -426,6 +546,7 @@ public extension View {
                                                                  verticalPosition: verticalPosition,
                                                                  style: style,
                                                                  accessibilityMessage: accessibilityMessage,
+                                                                 onAnnouncementFinished: onAnnouncementFinished,
                                                                  isPresented: isPresented))
     }
 }
@@ -444,6 +565,7 @@ struct ToastMessageModifier: ViewModifier {
     var borderColorIC: Color
     var shadow: FioriShadowStyle?
     var accessibilityMessage: String?
+    var onAnnouncementFinished: ((Bool) -> Void)?
 
     @Binding var isPresented: Bool
     @State private var workItem: DispatchWorkItem?
@@ -458,7 +580,8 @@ struct ToastMessageModifier: ViewModifier {
                         self.title
                     }, position: self.position,
                     spacing: self.spacing,
-                    accessibilityMessage: self.accessibilityMessage)
+                    accessibilityMessage: self.accessibilityMessage,
+                    onAnnouncementFinished: self.onAnnouncementFinished)
                         .toastMessageStyle(ToastMessageRoundedBorderStyle(cornerRadius: self.cornerRadius,
                                                                           backgroundColor: self.backgroundColor,
                                                                           borderWidth: self.borderWidth,
@@ -506,6 +629,7 @@ struct ToastMessageCustomStyleModifier<S: ToastMessageStyle>: ViewModifier {
     var spacing: CGFloat
     var style: S
     var accessibilityMessage: String?
+    var onAnnouncementFinished: ((Bool) -> Void)?
 
     @Binding var isPresented: Bool
     @State private var workItem: DispatchWorkItem?
@@ -520,7 +644,8 @@ struct ToastMessageCustomStyleModifier<S: ToastMessageStyle>: ViewModifier {
                         self.title
                     }, position: self.position,
                     spacing: self.spacing,
-                    accessibilityMessage: self.accessibilityMessage)
+                    accessibilityMessage: self.accessibilityMessage,
+                    onAnnouncementFinished: self.onAnnouncementFinished)
                         .toastMessageStyle(self.style)
                 }
             })
@@ -656,6 +781,7 @@ struct ToastMessageCustomVerticalPositionModifier<S: ToastMessageStyle>: ViewMod
     var verticalPosition: CGFloat
     var style: S
     var accessibilityMessage: String?
+    var onAnnouncementFinished: ((Bool) -> Void)?
     
     @Binding var isPresented: Bool
     @State private var workItem: DispatchWorkItem?
@@ -671,7 +797,8 @@ struct ToastMessageCustomVerticalPositionModifier<S: ToastMessageStyle>: ViewMod
                             self.title
                         }, position: .unset,
                         spacing: 0,
-                        accessibilityMessage: self.accessibilityMessage)
+                        accessibilityMessage: self.accessibilityMessage,
+                        onAnnouncementFinished: self.onAnnouncementFinished)
                             .toastMessageStyle(self.style)
                             .offset(CGSize(width: geo.size.width / 2, height: geo.size.height * self.verticalPosition))
                     }
