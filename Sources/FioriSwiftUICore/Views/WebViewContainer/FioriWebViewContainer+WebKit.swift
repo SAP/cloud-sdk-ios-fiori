@@ -24,6 +24,19 @@ public extension FioriWebViewContainer {
         self.init(request: URLRequest(url: url), configuration: configuration, backgroundColor: backgroundColor, isProcessing: isProcessing, automaticallyShowsProcessingIndicator: automaticallyShowsProcessingIndicator, cancelAction: cancelAction, didCancel: didCancel, onNavigationError: onNavigationError)
     }
 
+    /// Displays a request, including its headers and HTTP method, in a web view managed by the SDK.
+    ///
+    /// The SDK preserves the web view across updates and loads again when the request changes.
+    ///
+    /// - Parameters:
+    ///   - request: The request to load.
+    ///   - configuration: The WebKit configuration applied when the web view is created.
+    ///   - backgroundColor: The web view and scroll view background color.
+    ///   - isProcessing: Shows processing feedback for additional caller-managed work. Defaults to `false`.
+    ///   - automaticallyShowsProcessingIndicator: Follows WebKit loading state when `true`, the default.
+    ///   - cancelAction: The Cancel button. Pass `nil` to hide it.
+    ///   - didCancel: The Cancel callback. The caller manages dismissal.
+    ///   - onNavigationError: The callback invoked when the SDK's navigation delegate reports a failure.
     init(request: URLRequest,
          configuration: WKWebViewConfiguration? = nil,
          backgroundColor: Color = .preferredColor(.primaryBackground),
@@ -36,6 +49,20 @@ public extension FioriWebViewContainer {
         self.init(source: .request(request), configuration: configuration, backgroundColor: backgroundColor, isProcessing: isProcessing, automaticallyShowsProcessingIndicator: automaticallyShowsProcessingIndicator, cancelAction: cancelAction, didCancel: didCancel, onNavigationError: onNavigationError)
     }
 
+    /// Displays HTML in a web view managed by the SDK.
+    ///
+    /// The SDK preserves the web view across updates and loads again when the HTML or base URL changes.
+    ///
+    /// - Parameters:
+    ///   - htmlString: The HTML document to load.
+    ///   - baseURL: The base URL used to resolve relative URLs in the document. Defaults to `nil`.
+    ///   - configuration: The WebKit configuration applied when the web view is created.
+    ///   - backgroundColor: The web view and scroll view background color.
+    ///   - isProcessing: Shows processing feedback for additional caller-managed work. Defaults to `false`.
+    ///   - automaticallyShowsProcessingIndicator: Follows WebKit loading state when `true`, the default.
+    ///   - cancelAction: The Cancel button. Pass `nil` to hide it.
+    ///   - didCancel: The Cancel callback. The caller manages dismissal.
+    ///   - onNavigationError: The callback invoked when the SDK's navigation delegate reports a failure.
     init(htmlString: String,
          baseURL: URL? = nil,
          configuration: WKWebViewConfiguration? = nil,
@@ -150,6 +177,7 @@ struct FioriWebViewRepresentable: UIViewRepresentable {
         let color = self.backgroundColor.uiColor()
         webView.backgroundColor = color
         webView.scrollView.backgroundColor = color
-        webView.isOpaque = color.resolvedColor(with: webView.traitCollection).cgColor.alpha >= 1
+        // Allow transparent HTML to reveal the supplied background color.
+        webView.isOpaque = false
     }
 }
