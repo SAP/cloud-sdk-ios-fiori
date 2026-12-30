@@ -27,6 +27,10 @@ struct OnboardingExamples: View {
                 Text("EULA Examples")
             }
             
+            NavigationLink("FioriWebViewContainer Examples") {
+                FioriWebViewContainerExamples()
+            }
+
             NavigationLink(
                 destination: UserConsentExamples())
             {

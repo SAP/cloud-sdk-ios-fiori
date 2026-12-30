@@ -1620,6 +1620,27 @@ extension EnvironmentValues {
     }
 }
 
+// MARK: FioriWebViewContainerStyle
+
+struct FioriWebViewContainerStyleStackKey: EnvironmentKey {
+    static let defaultValue: [any FioriWebViewContainerStyle] = []
+}
+
+extension EnvironmentValues {
+    var fioriWebViewContainerStyle: any FioriWebViewContainerStyle {
+        self.fioriWebViewContainerStyleStack.last ?? .base.concat(.fiori)
+    }
+
+    var fioriWebViewContainerStyleStack: [any FioriWebViewContainerStyle] {
+        get {
+            self[FioriWebViewContainerStyleStackKey.self]
+        }
+        set {
+            self[FioriWebViewContainerStyleStackKey.self] = newValue
+        }
+    }
+}
+
 // MARK: FlexItemStyle
 
 struct FlexItemStyleStackKey: EnvironmentKey {

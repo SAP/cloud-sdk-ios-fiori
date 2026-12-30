@@ -1312,6 +1312,23 @@ public extension View {
     }
 }
 
+// MARK: FioriWebViewContainerStyle
+
+public extension View {
+    func fioriWebViewContainerStyle(_ style: some FioriWebViewContainerStyle) -> some View {
+        self.transformEnvironment(\.fioriWebViewContainerStyleStack) { stack in
+            stack.append(style)
+        }
+    }
+
+    func fioriWebViewContainerStyle(@ViewBuilder content: @escaping (FioriWebViewContainerConfiguration) -> some View) -> some View {
+        self.transformEnvironment(\.fioriWebViewContainerStyleStack) { stack in
+            let style = AnyFioriWebViewContainerStyle(content)
+            stack.append(style)
+        }
+    }
+}
+
 // MARK: FlexItemStyle
 
 public extension View {

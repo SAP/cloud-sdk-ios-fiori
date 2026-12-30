@@ -1235,6 +1235,22 @@ extension FioriSliderStyle {
     }
 }
 
+// MARK: FioriWebViewContainerStyle
+
+struct ResolvedFioriWebViewContainerStyle<Style: FioriWebViewContainerStyle>: View {
+    let style: Style
+    let configuration: FioriWebViewContainerConfiguration
+    var body: some View {
+        self.style.makeBody(self.configuration)
+    }
+}
+
+extension FioriWebViewContainerStyle {
+    func resolve(configuration: FioriWebViewContainerConfiguration) -> some View {
+        ResolvedFioriWebViewContainerStyle(style: self, configuration: configuration)
+    }
+}
+
 // MARK: FlexItemStyle
 
 struct ResolvedFlexItemStyle<Style: FlexItemStyle>: View {

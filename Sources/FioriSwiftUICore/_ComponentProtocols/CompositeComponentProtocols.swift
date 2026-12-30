@@ -2900,6 +2900,38 @@ protocol _EULAViewComponent: _TitleComponent, _BodyTextComponent, _AgreeActionCo
     var didCancel: (() -> Void)? { get }
 }
 
+// sourcery: CompositeComponent
+/// A Fiori container for web content with a processing indicator and a Cancel action.
+///
+/// Use the URL, request, or HTML initializer for a web view managed by the SDK.
+/// Use `FioriWebViewContext` for explicit loading and custom WebKit delegates.
+/// Alternatively, supply custom content through the `webContent` view builder.
+///
+/// Web content managed by the SDK shows loading feedback automatically by default.
+/// Use `isProcessing` for additional caller-managed work, or set
+/// `automaticallyShowsProcessingIndicator` to `false` for manual control.
+/// For custom content, control the indicator through `isProcessing`.
+///
+/// Handle Cancel through `didCancel`; the caller manages presentation and dismissal.
+/// Place the container inside a navigation container, such as `NavigationStack`,
+/// to display its Cancel action. Configure the title using SwiftUI navigation modifiers.
+protocol _FioriWebViewContainerComponent: _CancelActionComponent {
+    // sourcery: @ViewBuilder
+    /// The web content to display in the container.
+    var webContent: any View { get }
+
+    // sourcery: defaultValue = false
+    // sourcery: no_view
+    /// Requests the processing indicator for caller-managed work. The default is `false`.
+    /// Web content managed by the SDK can also show the indicator automatically while loading.
+    var isProcessing: Bool { get }
+
+    // sourcery: default.value = nil
+    // sourcery: no_view
+    /// The action to perform when Cancel is tapped. The caller decides whether to dismiss the container.
+    var didCancel: (() -> Void)? { get }
+}
+
 /// `DurationPicker` provides a wheel style `Picker` with Fiori styling to select a duration.
 /// ## Usage
 /// ```swift

@@ -3895,6 +3895,41 @@ public extension FioriSliderStyle where Self == FioriSliderInformationViewStyle 
     }
 }
 
+// MARK: FioriWebViewContainerStyle
+
+public extension FioriWebViewContainerStyle where Self == FioriWebViewContainerBaseStyle {
+    static var base: FioriWebViewContainerBaseStyle {
+        FioriWebViewContainerBaseStyle()
+    }
+}
+
+public extension FioriWebViewContainerStyle where Self == FioriWebViewContainerFioriStyle {
+    static var fiori: FioriWebViewContainerFioriStyle {
+        FioriWebViewContainerFioriStyle()
+    }
+}
+
+public struct FioriWebViewContainerCancelActionStyle: FioriWebViewContainerStyle {
+    let style: any CancelActionStyle
+
+    public func makeBody(_ configuration: FioriWebViewContainerConfiguration) -> some View {
+        FioriWebViewContainer(configuration)
+            .cancelActionStyle(self.style)
+            .typeErased
+    }
+}
+
+public extension FioriWebViewContainerStyle where Self == FioriWebViewContainerCancelActionStyle {
+    static func cancelActionStyle(_ style: some CancelActionStyle) -> FioriWebViewContainerCancelActionStyle {
+        FioriWebViewContainerCancelActionStyle(style: style)
+    }
+
+    static func cancelActionStyle(@ViewBuilder content: @escaping (CancelActionConfiguration) -> some View) -> FioriWebViewContainerCancelActionStyle {
+        let style = AnyCancelActionStyle(content)
+        return FioriWebViewContainerCancelActionStyle(style: style)
+    }
+}
+
 // MARK: FlexItemStyle
 
 public extension FlexItemStyle where Self == FlexItemBaseStyle {

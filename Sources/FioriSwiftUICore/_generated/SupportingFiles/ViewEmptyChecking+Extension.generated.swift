@@ -564,6 +564,13 @@ extension FioriSlider: _ViewEmptyChecking {
     }
 }
 
+extension FioriWebViewContainer: _ViewEmptyChecking {
+    public var isEmpty: Bool {
+        cancelAction.isEmpty &&
+            webContent.isEmpty
+    }
+}
+
 extension FlexItem: _ViewEmptyChecking {
     public var isEmpty: Bool {
         flexItem.isEmpty

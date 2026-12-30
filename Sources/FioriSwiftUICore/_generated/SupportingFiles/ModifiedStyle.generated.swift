@@ -2164,6 +2164,34 @@ public extension FioriSliderStyle {
     }
 }
 
+// MARK: FioriWebViewContainerStyle
+
+extension ModifiedStyle: FioriWebViewContainerStyle where Style: FioriWebViewContainerStyle {
+    public func makeBody(_ configuration: FioriWebViewContainerConfiguration) -> some View {
+        FioriWebViewContainer(configuration)
+            .fioriWebViewContainerStyle(self.style)
+            .modifier(self.modifier)
+    }
+}
+
+public struct FioriWebViewContainerStyleModifier<Style: FioriWebViewContainerStyle>: ViewModifier {
+    let style: Style
+
+    public func body(content: Content) -> some View {
+        content.fioriWebViewContainerStyle(self.style)
+    }
+}
+
+public extension FioriWebViewContainerStyle {
+    func modifier(_ modifier: some ViewModifier) -> some FioriWebViewContainerStyle {
+        ModifiedStyle(style: self, modifier: modifier)
+    }
+
+    func concat(_ style: some FioriWebViewContainerStyle) -> some FioriWebViewContainerStyle {
+        style.modifier(FioriWebViewContainerStyleModifier(style: self))
+    }
+}
+
 // MARK: FlexItemStyle
 
 extension ModifiedStyle: FlexItemStyle where Style: FlexItemStyle {
